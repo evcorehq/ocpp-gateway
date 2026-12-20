@@ -9,5 +9,30 @@
 //
 // The two programs always run apart and talk through a queue, keyed by the
 // station identity. Every message on the queue is one message of the gateway
-// contract: Connect, ConnectResult, Frame, Send, Closed and Close.
+// contract: Connect, ConnectResult, Frame, Send, Closed and Close. [Queue] is
+// that port. PostgreSQL carries the queue by default; NATS JetStream or Kafka
+// take over when [Settings.QueueURL] is set.
+//
+// # Settings
+//
+// [LoadSettings] reads the gateway settings from environment variables. Every
+// setting changes infrastructure only, never protocol behaviour:
+//
+//	OCPP_DATABASE_URL            PostgreSQL 19 or later. Required.
+//	OCPP_QUEUE_URL               NATS JetStream or Kafka. Empty: PostgreSQL.
+//	OCPP_GATEWAY_ID              Node name on the queue. Default: host name.
+//	OCPP_STATION_LISTEN_ADDRESS  Where stations connect. Default ":8080".
+//	OCPP_TLS_CERT_FILE           PEM certificate chain. Turns on wss.
+//	OCPP_TLS_KEY_FILE            PEM private key of that certificate.
+//	OCPP_STATION_CA_FILE         PEM bundle of trusted station CAs.
+//	OCPP_LOG_LEVEL               debug, info, warn or error. Default info.
+//	OCPP_TELEMETRY_ENDPOINT      Telemetry collector URL. Optional.
+//
+// [Settings.TLSConfig] turns the TLS settings into the configuration of the
+// station listener.
+//
+// # Status
+//
+// This is the M0 skeleton. The WebSocket transport (ocppj-ws), the gateway
+// contract messages (ocppapi) and the queue backends arrive in M1.
 package ocppgateway

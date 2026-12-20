@@ -21,6 +21,10 @@ What belongs here:
 - Draining: on stop, take no new station and close the sockets a few at a
   time.
 
+Coverage: every package is at 100% except `main()` in `cmd/ocpp-gateway`.
+It only wires SIGINT and SIGTERM to `run` and exits with its code; the
+tests cover `run` and everything below it.
+
 What belongs to another piece. Do not add it here:
 
 - Serving the WebSocket, the station identity from the URL, ping, pong,
