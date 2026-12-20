@@ -26,7 +26,7 @@ const (
 
 // defaultStationListenAddress is the station listener address when
 // EnvStationListenAddress is empty.
-const defaultStationListenAddress = ":8080"
+const defaultStationListenAddress = ":9000"
 
 // ErrInvalidSettings is wrapped by every error that [LoadSettings] returns.
 var ErrInvalidSettings = errors.New("invalid settings")

@@ -69,7 +69,7 @@ SIGINT or SIGTERM.
 | `OCPP_DATABASE_URL` | Yes | PostgreSQL 19 or later. It also carries the queue unless `OCPP_QUEUE_URL` is set |
 | `OCPP_QUEUE_URL` | No | NATS JetStream (`nats://`) or Kafka (`kafka://`) for the queue. Empty: the queue runs in PostgreSQL |
 | `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name, so a node that restarts in place keeps its id |
-| `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:8080` |
+| `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
 | `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3 |
 | `OCPP_TLS_KEY_FILE` | No | PEM private key of that certificate |
 | `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA |

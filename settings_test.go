@@ -78,7 +78,7 @@ func TestLoadSettings_Defaults(t *testing.T) {
 	want := tlsSettings("", "", "")
 	want.DatabaseURL = mustParse(t, testDatabaseURL)
 	want.GatewayID = host
-	want.StationListenAddress = ":8080"
+	want.StationListenAddress = ":9000"
 
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadSettings = %+v, want %+v", got, want)

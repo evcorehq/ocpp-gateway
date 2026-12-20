@@ -27,7 +27,7 @@ func ExampleLoadSettings() {
 	fmt.Println("wss:", settings.TLSEnabled())
 	fmt.Println("log level:", settings.LogLevel)
 	// Output:
-	// listen: :8080
+	// listen: :9000
 	// queue in PostgreSQL: true
 	// wss: false
 	// log level: DEBUG
