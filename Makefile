@@ -10,7 +10,7 @@ FUZZPROCS ?= 4
 BENCHTIME ?= 1s
 # Packages left out of the coverage profile: test suites, test helpers and
 # generated code.
-COVERPKG = $$(go list ./... | grep -v -e /scripts -e /tests -e tests_ -e /internal/testutil -e /gen/ | tr '\n' ',' | sed 's/,$$//')
+COVERPKG = $$(go list ./... | grep -v -e /scripts -e /tests -e tests_ -e /internal/testutil -e /gen/ -e '/gen$$' | tr '\n' ',' | sed 's/,$$//')
 # Build tags of the opt-in suites. 386 has no race detector, so its go vet
 # leaves the race tag out. The 32-bit go vet sets GOOS=linux, because Go has
 # no darwin/386 port: go vet only type-checks, so it runs on macOS too.
