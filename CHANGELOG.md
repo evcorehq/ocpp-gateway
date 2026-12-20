@@ -27,3 +27,6 @@ with the section names of Conventional Changelog. The project follows
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
   the race detector, API diff), Makefile, release script, docs layout,
   AGENTS.md and the license files.
+- Rename the PostgreSQL test setting `DATABASE_URL` to
+  `OCPP_DATABASE_URL` in the Makefile and CI, the name the other evcore
+  repositories use.

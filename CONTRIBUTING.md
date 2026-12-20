@@ -44,7 +44,8 @@ When you change how the code follows an OCPP rule, include:
 ### PostgreSQL tests
 
 Tests that need a database carry the `postgres` build tag and read
-`DATABASE_URL`. `make test` leaves them out; `make test-postgres` runs them.
+`OCPP_DATABASE_URL`. `make test` leaves them out; `make test-postgres` runs
+them.
 CI runs them against PostgreSQL 19 when the repository turns the
 "PostgreSQL 19 tests" job on in `.github/workflows/ci.yml`.
 

@@ -19,8 +19,8 @@ TAGS_386 := fuzz,bench,postgres
 # markdownlint-cli version for lint-md, the same as in CI.
 MARKDOWNLINT_VERSION ?= 0.45.0
 # PostgreSQL for test-postgres. CI starts PostgreSQL 19 as a service and sets
-# DATABASE_URL.
-DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+# OCPP_DATABASE_URL.
+OCPP_DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
 
 ##@ Helpers
 help: ## Display this help message, listing all available targets and their descriptions.
@@ -57,9 +57,9 @@ test-race: ## Run the full test suite with the race detector (and the race build
 	@echo "\n--- \033[1;32mRun race detector\033[0m ---"
 	@go test -race -tags=race ./...
 
-test-postgres: ## Run all tests, with the PostgreSQL tests (postgres build tag), against DATABASE_URL.
+test-postgres: ## Run all tests, with the PostgreSQL tests (postgres build tag), against OCPP_DATABASE_URL.
 	@echo "\n--- \033[1;32mRun PostgreSQL tests\033[0m ---"
-	@DATABASE_URL='$(DATABASE_URL)' go test -mod=readonly -count=1 -race -tags=race,postgres ./...
+	@OCPP_DATABASE_URL='$(OCPP_DATABASE_URL)' go test -mod=readonly -count=1 -race -tags=race,postgres ./...
 
 test-fuzz: ## Run each fuzzer in ./tests_fuzz for FUZZTIME (fuzz build tag). Skips when there is none.
 	@echo "\n--- \033[1;32mRun fuzzers\033[0m ---"
