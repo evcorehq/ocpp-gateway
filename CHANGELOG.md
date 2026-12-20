@@ -32,3 +32,5 @@ with the section names of Conventional Changelog. The project follows
 - Rename the PostgreSQL test setting `DATABASE_URL` to
   `OCPP_DATABASE_URL` in the Makefile and CI, the name the other evcore
   repositories use.
+- Dependabot also checks the base images in the `Dockerfile` every Monday at
+  12:00 UTC.
