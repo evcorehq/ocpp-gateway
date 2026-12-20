@@ -20,6 +20,7 @@
 //
 //	OCPP_DATABASE_URL            PostgreSQL 19 or later. Required.
 //	OCPP_QUEUE_URL               NATS JetStream or Kafka. Empty: PostgreSQL.
+//	OCPP_GATEWAY_ID              Node name on the queue. Default: host name.
 //	OCPP_STATION_LISTEN_ADDRESS  Where stations connect. Default ":8080".
 //	OCPP_TLS_CERT_FILE           PEM certificate chain. Turns on wss.
 //	OCPP_TLS_KEY_FILE            PEM private key of that certificate.

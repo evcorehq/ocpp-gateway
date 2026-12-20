@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -50,6 +51,7 @@ func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
 		DatabaseURL:          nil,
 		QueueURL:             nil,
 		TelemetryEndpoint:    nil,
+		GatewayID:            "",
 		StationListenAddress: "",
 		TLSCertFile:          certFile,
 		TLSKeyFile:           keyFile,
@@ -68,8 +70,14 @@ func TestLoadSettings_Defaults(t *testing.T) {
 		t.Fatalf("LoadSettings: %v", err)
 	}
 
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	want := tlsSettings("", "", "")
 	want.DatabaseURL = mustParse(t, testDatabaseURL)
+	want.GatewayID = host
 	want.StationListenAddress = ":8080"
 
 	if !reflect.DeepEqual(got, want) {
@@ -88,6 +96,7 @@ func TestLoadSettings_AllSet(t *testing.T) {
 		ocppgateway.EnvDatabaseURL:          " postgresql://localhost/ocpp ",
 		ocppgateway.EnvQueueURL:             "nats://localhost:4222",
 		ocppgateway.EnvTelemetryEndpoint:    "https://otel.example.com:4318",
+		ocppgateway.EnvGatewayID:            " gateway-1 ",
 		ocppgateway.EnvStationListenAddress: ":9443",
 		ocppgateway.EnvTLSCertFile:          testCertFile,
 		ocppgateway.EnvTLSKeyFile:           testKeyFile,
@@ -102,6 +111,7 @@ func TestLoadSettings_AllSet(t *testing.T) {
 		DatabaseURL:          mustParse(t, "postgresql://localhost/ocpp"),
 		QueueURL:             mustParse(t, "nats://localhost:4222"),
 		TelemetryEndpoint:    mustParse(t, "https://otel.example.com:4318"),
+		GatewayID:            "gateway-1",
 		StationListenAddress: ":9443",
 		TLSCertFile:          testCertFile,
 		TLSKeyFile:           testKeyFile,

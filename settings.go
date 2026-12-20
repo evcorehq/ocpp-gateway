@@ -14,6 +14,7 @@ import (
 // Environment variable names of the gateway settings.
 const (
 	EnvDatabaseURL          = "OCPP_DATABASE_URL"
+	EnvGatewayID            = "OCPP_GATEWAY_ID"
 	EnvQueueURL             = "OCPP_QUEUE_URL"
 	EnvStationListenAddress = "OCPP_STATION_LISTEN_ADDRESS"
 	EnvTLSCertFile          = "OCPP_TLS_CERT_FILE"
@@ -48,6 +49,12 @@ type Settings struct {
 	// telemetry.
 	TelemetryEndpoint *url.URL
 
+	// GatewayID names this gateway node on the queue. The core sends the
+	// answers for a station (ConnectResult, Send, Close) to the node that
+	// holds its socket. The default is the host name, so a node that
+	// restarts keeps its id.
+	GatewayID string
+
 	// StationListenAddress is the TCP address where stations connect.
 	StationListenAddress string
 
@@ -68,15 +75,16 @@ type Settings struct {
 
 // loader collects the problems that LoadSettings finds.
 type loader struct {
-	getenv func(string) string
-	errs   []error
+	getenv   func(string) string
+	hostname func() (string, error)
+	errs     []error
 }
 
 // LoadSettings reads the gateway settings through getenv, which is usually
 // [os.Getenv]. It checks every value and returns all problems at once, each
 // wrapping [ErrInvalidSettings]. It reads no file.
 func LoadSettings(getenv func(string) string) (Settings, error) {
-	load := &loader{getenv: getenv, errs: nil}
+	load := &loader{getenv: getenv, hostname: os.Hostname, errs: nil}
 
 	settings := Settings{
 		DatabaseURL: load.url(
@@ -86,6 +94,7 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 		),
 		QueueURL:             load.url(EnvQueueURL, "nats", "kafka"),
 		TelemetryEndpoint:    load.url(EnvTelemetryEndpoint, "http", "https"),
+		GatewayID:            load.gatewayID(),
 		StationListenAddress: load.value(EnvStationListenAddress),
 		TLSCertFile:          load.value(EnvTLSCertFile),
 		TLSKeyFile:           load.value(EnvTLSKeyFile),
@@ -145,6 +154,24 @@ func (l *loader) url(name string, schemes ...string) *url.URL {
 		parsed.Scheme, strings.Join(schemes, ", "))
 
 	return nil
+}
+
+// gatewayID returns the gateway id setting, or the host name when it is
+// empty.
+func (l *loader) gatewayID() string {
+	gatewayID := l.value(EnvGatewayID)
+	if gatewayID != "" {
+		return gatewayID
+	}
+
+	gatewayID, err := l.hostname()
+	if err != nil || gatewayID == "" {
+		l.failf(EnvGatewayID, "is empty and the host name is unknown")
+
+		return ""
+	}
+
+	return gatewayID
 }
 
 // logLevel parses the log level setting. Empty means info.

@@ -18,7 +18,8 @@ with the section names of Conventional Changelog. The project follows
 - Add `Settings.TLSConfig`: TLS 1.2 or later, and station client
   certificates checked against the station CA bundle.
 - Add the `Queue` port and its `Message`: the gateway contract on a queue,
-  keyed by station identity.
+  keyed by station identity. A queue is bound to one gateway node, named by
+  the new `OCPP_GATEWAY_ID` setting (default: the host name).
 - Add a Dockerfile for a static image on distroless.
 
 ### Build System

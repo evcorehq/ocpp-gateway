@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,9 @@ import (
 
 	ocppgateway "github.com/evcorehq/ocpp-gateway"
 )
+
+// servedBuffer holds the one result of the serve goroutine.
+const servedBuffer = 1
 
 // Exit codes of the program.
 const (
@@ -84,6 +88,13 @@ func run(
 	return exitOK
 }
 
+// stationServer is the part of *http.Server that the gateway uses. Tests
+// replace it to reach the error paths of a real server.
+type stationServer interface {
+	Serve(listener net.Listener) error
+	Shutdown(ctx context.Context) error
+}
+
 // serve runs the station listener until ctx ends.
 func serve(
 	ctx context.Context,
@@ -105,20 +116,36 @@ func serve(
 		return fmt.Errorf("listen for stations: %w", err)
 	}
 
+	if tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
+	}
+
 	//nolint:exhaustruct_v5 // The other fields keep the net/http defaults.
 	server := &http.Server{
 		Handler:           http.HandlerFunc(unavailable),
-		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 
-	served := make(chan error)
-
-	go func() { served <- listen(server, listener) }()
-
 	logger.Info("gateway listening",
 		"address", listener.Addr().String(), "tls", tlsConfig != nil)
+
+	return runServer(ctx, server, listener, ready)
+}
+
+// runServer serves the stations on listener until ctx ends or the server
+// fails, then stops the server.
+func runServer(
+	ctx context.Context,
+	server stationServer,
+	listener net.Listener,
+	ready chan<- net.Addr,
+) error {
+	// Buffered, so the serve goroutine never blocks when nobody reads it,
+	// for example after a failed shutdown.
+	served := make(chan error, servedBuffer)
+
+	go func() { served <- server.Serve(listener) }()
 
 	if ready != nil {
 		ready <- listener.Addr()
@@ -126,29 +153,15 @@ func serve(
 
 	select {
 	case err := <-served:
-		return err
+		return fmt.Errorf("serve stations: %w", err)
 	case <-ctx.Done():
 		return shutdown(ctx, server, served)
 	}
 }
 
-// listen serves the stations on listener, over TLS when the server has a
-// TLS configuration. It returns when the server stops.
-func listen(server *http.Server, listener net.Listener) error {
-	var err error
-
-	if server.TLSConfig != nil {
-		err = server.ServeTLS(listener, "", "")
-	} else {
-		err = server.Serve(listener)
-	}
-
-	return fmt.Errorf("serve stations: %w", err)
-}
-
 // shutdown stops the server and waits for its serve loop to end.
 func shutdown(
-	ctx context.Context, server *http.Server, served <-chan error,
+	ctx context.Context, server stationServer, served <-chan error,
 ) error {
 	shutdownCtx, cancel := context.WithTimeout(
 		context.WithoutCancel(ctx), shutdownTimeout,
@@ -162,7 +175,7 @@ func shutdown(
 
 	err = <-served
 	if !errors.Is(err, http.ErrServerClosed) {
-		return err
+		return fmt.Errorf("serve stations: %w", err)
 	}
 
 	return nil
