@@ -71,7 +71,7 @@ reading the spec.
   [gofumpt](https://github.com/mvdan/gofumpt),
   [golines](https://github.com/segmentio/golines) and
   [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`).
-- For `make test-postgres`: a PostgreSQL 19 server at `DATABASE_URL`.
+- For `make test-postgres`: a PostgreSQL 19 server at `OCPP_DATABASE_URL`.
 
 `make api-diff` and `make release-check` download their tools with `go run`.
 
@@ -84,7 +84,7 @@ The `Makefile` is the same in every Go repository of the engine.
 | `make build` | Compile every package, and every command under `./cmd` into `bin/` |
 | `make test` | Unit tests with the race detector and coverage (target: 100%) |
 | `make test-example` | The `Example` functions |
-| `make test-postgres` | All tests with the `postgres` build tag, against `DATABASE_URL` |
+| `make test-postgres` | All tests with the `postgres` build tag, against `OCPP_DATABASE_URL` |
 | `make test-fuzz` | Fuzzers in `./tests_fuzz` (build tag `fuzz`), if any |
 | `make test-bench` | Benchmarks in `./tests_benchmark` (build tag `bench`), if any |
 | `make test-all` | Lint and every test suite, as before a release |
