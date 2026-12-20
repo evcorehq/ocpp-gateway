@@ -34,6 +34,7 @@ with the section names of Conventional Changelog. The project follows
   `test-integration`, `test-coverage-html`, `lint-levels`. `make test-all`,
   `make test-postgres`, the `postgres` CI job and the `race`, `fuzz`, `bench`
   and `postgres` build tags are gone.
+  ([#8](https://github.com/evcorehq/ocpp-gateway/pull/8))
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
   the race detector, API diff), Makefile, release script, docs layout,
   AGENTS.md and the license files.
