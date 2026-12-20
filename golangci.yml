@@ -1,0 +1,133 @@
+version: "2"
+
+# This file is shared by every Go repository of the evcore engine and by the
+# OCPP primitive libraries. Only the module lists under depguard and
+# wrapcheck, the exhaustruct type list and the exclusions for the layout of
+# each repository differ between the copies. Lines marked "TEMPLATE" are the
+# ones a repository fills in.
+
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - goimports
+    - golines
+  settings:
+    golines:
+      # The same limit as the revive line-length-limit rule.
+      max-len: 80
+
+linters:
+  default: all
+  # wsl, exhaustruct and gomodguard are deprecated: their new major
+  # versions (wsl_v5, exhaustruct_v5, gomodguard_v2) replace them.
+  disable:
+    - wsl
+    - exhaustruct
+    - gomodguard
+    - testpackage
+    - godot
+  enable:
+    - wsl_v5
+    - exhaustruct_v5
+    - gomodguard_v2
+  settings:
+    exhaustruct_v5:
+      # No type is listed: the gateway imports no primitive library.
+      allow-empty-patterns: []
+    wsl_v5:
+      allow-first-in-block: true
+      allow-whole-block: false
+      branch-max-lines: 2
+    revive:
+      enable-all-rules: true
+      rules:
+        - name: package-directory-mismatch
+          disabled: true
+        # Examples print their result with fmt, and strings.Builder never
+        # returns an error; checking these errors is not useful.
+        - name: unhandled-error
+          arguments:
+            - fmt.Print
+            - fmt.Printf
+            - fmt.Println
+            - strings.Builder.WriteString
+        # Go names use the OCPP spelling: MessageId (OCPP-J), IdToken,
+        # EvseId, OcppCsmsUrl. The first argument is the list of initialisms
+        # that var-naming does not check, so "Id", "Url" and "Rpc" stay
+        # allowed. All other initialisms are still checked.
+        - name: var-naming
+          arguments:
+            - [ID, URL, RPC] # allowlist - empty means use defaults
+            - [] # denylist - empty means use defaults
+            - - skipPackageNameChecks: true
+    wrapcheck:
+      # The errors of the OCPP primitive libraries are *ValidationError
+      # values that carry their own field path. Wrapping them again would
+      # print the path twice.
+      ignore-package-globs:
+        - github.com/evcorehq/ocpp16types
+        - github.com/evcorehq/ocpp16messages/*
+        - github.com/evcorehq/ocpp201types
+        - github.com/evcorehq/ocpp201messages/*
+        - github.com/evcorehq/ocpp21types
+        - github.com/evcorehq/ocpp21messages/*
+    depguard:
+      rules:
+        main:
+          # Standard library first. A module from outside the standard
+          # library comes in only when the plan lists it, and the README
+          # names it with its reason.
+          allow:
+            - $gostd
+            - github.com/evcorehq/ocpp-gateway
+            # The plan ("Repositories and modules") lets the gateway import
+            # these pieces. Each one joins the list in the commit that
+            # first imports it:
+            # - github.com/evcorehq/ocppj-ws: the station WebSocket.
+            # - github.com/evcorehq/ocppapi: the gateway contract, with
+            #   google.golang.org/grpc and google.golang.org/protobuf.
+            # - github.com/evcorehq/ocppsecurity: from M2.
+            # - a PostgreSQL, NATS or Kafka client, each only inside its
+            #   own queue adapter package.
+  exclusions:
+    # Generated code (sqlc, buf, protoc) is not linted.
+    generated: lax
+    rules:
+      # An enumeration constant takes its name and its value from the
+      # spec, so a long one cannot be shortened or wrapped.
+      - linters:
+          - revive
+        text: "line-length-limit"
+        source: '^\s+\w+ \w+ = "[^"]*"$'
+      # The "// Output:" comment of an example must match the printed text
+      # line by line, so a long output line cannot be wrapped.
+      - path: example.*_test\.go
+        linters:
+          - revive
+        text: "line-length-limit"
+        source: '^\t// '
+      - path: example.*_test\.go
+        linters:
+          - lll
+        source: '^\t// '
+      # Each example must be self-contained, because pkg.go.dev shows only
+      # the example function. A string that several examples repeat cannot
+      # be one shared constant, and an example cannot move its steps, each
+      # with its error check, to a helper function.
+      - path: example.*_test\.go
+        linters:
+          - revive
+        text: "add-constant: string literal|cognitive-complexity"
+      - path: example.*_test\.go
+        linters:
+          - funlen
+
+output:
+  formats:
+    text:
+      path: reports/golangci-lint.txt
+      print-linter-name: true
+      print-issued-lines: true
+      colors: false
