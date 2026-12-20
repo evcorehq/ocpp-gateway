@@ -16,8 +16,6 @@ vendor/**        linguist-vendored
 *.pb.gw.go       linguist-generated
 *.sql.go         linguist-generated
 
-**/tests_benchmark/       export-ignore
-**/tests_fuzz/            export-ignore
 .editorconfig             export-ignore
 .gitattributes            export-ignore
 .github                   export-ignore

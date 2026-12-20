@@ -26,6 +26,14 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
+  file has one level (unit, functional, integration or end-to-end) set by its
+  name and build constraint. CI runs every level once under `-race`, holds
+  each package to 70% coverage (`cmd/*` to 50%) and checks the level of each
+  test file. New `make` targets: `check`, `test-unit`, `test-functional`,
+  `test-integration`, `test-coverage-html`, `lint-levels`. `make test-all`,
+  `make test-postgres`, the `postgres` CI job and the `race`, `fuzz`, `bench`
+  and `postgres` build tags are gone.
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
   the race detector, API diff), Makefile, release script, docs layout,
   AGENTS.md and the license files.

@@ -98,6 +98,8 @@ modules:
 - [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway): the API
   reference and the runnable examples.
 - [docs/](docs/README.md): design notes and architecture decision records.
+- [docs/testing.md](docs/testing.md): the testing policy: the test
+  levels, what a change owes, and how to run each level.
 - [AGENTS.md](AGENTS.md): the commands and rules for people and coding
   agents who change this repository.
 
