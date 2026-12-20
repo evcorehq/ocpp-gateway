@@ -34,9 +34,7 @@ linters:
     - gomodguard_v2
   settings:
     exhaustruct_v5:
-      # TEMPLATE: list here the value types of the primitive libraries whose
-      # zero value is a test input on purpose, for example
-      # '^github\.com/evcorehq/ocpp16types\.(Integer|DateTime)$'.
+      # No type is listed: the gateway imports no primitive library.
       allow-empty-patterns: []
     wsl_v5:
       allow-first-in-block: true
@@ -84,14 +82,15 @@ linters:
           allow:
             - $gostd
             - github.com/evcorehq/ocpp-gateway
-            # TEMPLATE: add the evcorehq pieces and the outside modules this
-            # repository may import, for example:
-            # - github.com/evcorehq/ocppcore
-            # - github.com/evcorehq/ocpp16types
-            # - github.com/coder/websocket
-            # - google.golang.org/grpc
-            # - google.golang.org/protobuf
-            # - github.com/jackc/pgx/v5
+            # The plan ("Repositories and modules") lets the gateway import
+            # these pieces. Each one joins the list in the commit that
+            # first imports it:
+            # - github.com/evcorehq/ocppj-ws: the station WebSocket.
+            # - github.com/evcorehq/ocppapi: the gateway contract, with
+            #   google.golang.org/grpc and google.golang.org/protobuf.
+            # - github.com/evcorehq/ocppsecurity: from M2.
+            # - a PostgreSQL, NATS or Kafka client, each only inside its
+            #   own queue adapter package.
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
