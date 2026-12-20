@@ -52,7 +52,8 @@ type Settings struct {
 	// GatewayID names this gateway node on the queue. The core sends the
 	// answers for a station (ConnectResult, Send, Close) to the node that
 	// holds its socket. The default is the host name, so a node that
-	// restarts keeps its id.
+	// restarts in place keeps its id. A new pod or container gets a new
+	// host name, and so a new id, together with new sockets.
 	GatewayID string
 
 	// StationListenAddress is the TCP address where stations connect.

@@ -38,7 +38,10 @@ const (
 
 // shutdownTimeout bounds how long the listener waits for open requests on
 // stop. readHeaderTimeout bounds how long a station may take to send the
-// HTTP headers of its WebSocket handshake.
+// HTTP headers of its WebSocket handshake. The station server sets no
+// ReadTimeout, WriteTimeout or IdleTimeout: they would put a deadline on
+// the connection and cut long-lived WebSockets. net/http clears the read
+// deadline once the headers are read.
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
@@ -160,6 +163,11 @@ func runServer(
 }
 
 // shutdown stops the server and waits for its serve loop to end.
+//
+// Shutdown does not close or wait for hijacked connections, and every
+// WebSocket is one. shutdownTimeout therefore does not drain stations: M1
+// adds its own drain step that closes each socket with 1001 Going Away
+// (RFC 6455 section 7.4.1), a few at a time.
 func shutdown(
 	ctx context.Context, server stationServer, served <-chan error,
 ) error {
