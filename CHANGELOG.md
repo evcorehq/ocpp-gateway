@@ -12,7 +12,9 @@ with the section names of Conventional Changelog. The project follows
 
 - Add the `ocpp-gateway` program: it reads the gateway settings, serves the
   station listener (plain or TLS) and stops cleanly on SIGINT or SIGTERM.
-  In M0 the listener answers 503 to every request.
+  In M0 the listener answers 503 to every request. Stations connect on
+  `:9000` by default, so the gateway and the core API (`:8080`) can run on
+  one host.
 - Add `LoadSettings` and `Settings`: the gateway settings from environment
   variables, with every problem reported at once.
 - Add `Settings.TLSConfig`: TLS 1.2 or later, and station client
