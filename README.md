@@ -42,14 +42,46 @@ alone, by any project.
 
 ## Install
 
-The program `cmd/ocpp-gateway` and its container image come with the M0
-skeleton. Until then this repository holds only its tooling.
+Install the program:
+
+```sh
+go install github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway@latest
+```
+
+Or build the container image:
+
+```sh
+docker build -t ocpp-gateway .
+```
 
 ## Usage
 
+```sh
+OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp-gateway
+```
+
 The gateway reads its settings from environment variables. Each setting
-changes infrastructure only, never protocol behaviour. The list comes with
-the M0 skeleton.
+changes infrastructure only, never protocol behaviour. It stops cleanly on
+SIGINT or SIGTERM.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `OCPP_DATABASE_URL` | Yes | PostgreSQL 19 or later. It also carries the queue unless `OCPP_QUEUE_URL` is set |
+| `OCPP_QUEUE_URL` | No | NATS JetStream (`nats://`) or Kafka (`kafka://`) for the queue. Empty: the queue runs in PostgreSQL |
+| `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:8080` |
+| `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3 |
+| `OCPP_TLS_KEY_FILE` | No | PEM private key of that certificate |
+| `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA |
+| `OCPP_LOG_LEVEL` | No | `debug`, `info`, `warn` or `error`. Default `info` |
+| `OCPP_TELEMETRY_ENDPOINT` | No | `http://` or `https://` URL of the telemetry collector |
+
+The program logs JSON to standard error. It exits with code 2 when a
+setting is wrong, and lists every wrong setting at once.
+
+> **M0 skeleton:** the station listener answers every request with
+> `503 Service Unavailable`. The WebSocket transport (`ocppj-ws`), the
+> gateway contract (`ocppapi`) and the queue backends come in M1. Until
+> then the queue port is a local interface, `ocppgateway.Queue`.
 
 ## Dependencies
 

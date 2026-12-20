@@ -8,6 +8,19 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- Add the `ocpp-gateway` program: it reads the gateway settings, serves the
+  station listener (plain or TLS) and stops cleanly on SIGINT or SIGTERM.
+  In M0 the listener answers 503 to every request.
+- Add `LoadSettings` and `Settings`: the gateway settings from environment
+  variables, with every problem reported at once.
+- Add `Settings.TLSConfig`: TLS 1.2 or later, and station client
+  certificates checked against the station CA bundle.
+- Add the `Queue` port and its `Message`: the gateway contract on a queue,
+  keyed by station identity.
+- Add a Dockerfile for a static image on distroless.
+
 ### Build System
 
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
