@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - v*
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub release from CHANGELOG
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag is annotated
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if [ "$(git cat-file -t "$tag")" != "tag" ]; then
+            echo "Tag '$tag' is not an annotated tag object."
+            echo "Create signed, annotated tags via: git tag -s $tag -m \"...\""
+            exit 1
+          fi
+
+      # The maintainer's public keys are the GPG keys of the maintainer's
+      # GitHub account, the same keys GitHub uses to mark a tag Verified.
+      # The repository belongs to the evcorehq organization, which has no
+      # GPG keys, so the account is named here.
+      # git tag -v fails on an unsigned tag, a bad signature or a signature
+      # from any other key.
+      - name: Verify the tag signature
+        env:
+          OWNER: aasanchez
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          curl -fsSL "https://github.com/${OWNER}.gpg" -o "${RUNNER_TEMP}/maintainer.asc"
+          gpg --batch --import "${RUNNER_TEMP}/maintainer.asc"
+          if ! git tag -v "$tag"; then
+            echo "Tag '$tag' has no valid signature from a GPG key of ${OWNER}."
+            echo "Create signed tags via: git tag -s $tag -m \"...\""
+            exit 1
+          fi
+
+      - name: Generate release notes from CHANGELOG
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          bash scripts/release-notes.sh "${tag}" > release-notes.md
+
+      - name: Create GitHub release (if missing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          tag="${GITHUB_REF_NAME}"
+          title="${tag}"
+
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "Release already exists for '${tag}'. Skipping."
+            exit 0
+          fi
+
+          gh release create "${tag}" --title "${title}" --notes-file release-notes.md

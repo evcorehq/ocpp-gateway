@@ -1,0 +1,30 @@
+# Normalize line endings
+*.sum text       eol=lf
+*.mod text       eol=lf
+*.go text        eol=lf
+*.sh text        eol=lf
+*.sql text       eol=lf
+*.proto text     eol=lf
+*.md text        eol=lf
+*.txt text       eol=lf
+*.yaml text      eol=lf
+*.yml text       eol=lf
+*.json text      eol=lf
+
+vendor/**        linguist-vendored
+*.pb.go          linguist-generated
+*.pb.gw.go       linguist-generated
+*.sql.go         linguist-generated
+
+**/tests_benchmark/       export-ignore
+**/tests_fuzz/            export-ignore
+.editorconfig             export-ignore
+.gitattributes            export-ignore
+.github                   export-ignore
+.gitignore                export-ignore
+.markdownlint.json        export-ignore
+.vscode                   export-ignore
+AGENTS.md                 export-ignore
+CLAUDE.md                 export-ignore
+Makefile                  export-ignore
+golangci.yml              export-ignore

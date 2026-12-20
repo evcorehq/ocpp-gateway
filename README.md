@@ -1,1 +1,78 @@
 # ocpp-gateway
+
+[![CI](https://github.com/evcorehq/ocpp-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/evcorehq/ocpp-gateway/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocpp-gateway.svg)](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway)
+[![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/ocpp-gateway?logo=go)](#requirements)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+`ocpp-gateway` joins the station WebSockets to the OCPP core: it holds the
+sockets and moves raw OCPP-J text through a queue, unread.
+
+> **Status:** in development, before v1.0.0. The API can change in any
+> commit. Other repositories pin this module by commit until v1.0.0.
+> [CHANGELOG.md](CHANGELOG.md) lists each change.
+
+## Overview
+
+`ocpp-gateway` is the program that holds the WebSocket connections of the
+charging stations. It always runs apart from the core (`evcorehq/ocpp`), so a
+restart or a deploy of the core does not drop a single station connection.
+
+The gateway moves OCPP-J text frames between each station and the core, and
+reads none of them. The two programs talk through a queue, keyed by the
+station identity. Each message on the queue is one message of the gateway
+contract: Connect, ConnectResult, Frame, Send, Closed and Close. PostgreSQL
+carries the queue by default; NATS JetStream or Kafka take over by setting.
+
+| It does | It never does, and who does |
+| --- | --- |
+| Accepts station connections on its listener, with TLS for security profiles 2 and 3 | Parse or validate an OCPP-J message: `ocpp16j`, `ocpp201j`, `ocpp21j` in the core |
+| Serves the WebSocket through `ocppj-ws` | Track a pending CALL, a timeout or the message order: `ocppcore` |
+| Sends Connect with the handshake facts, then completes or refuses the upgrade as the core answers | Decide whether a station may connect: the core, with `ocppsecurity` |
+| Moves each text frame to the core (Frame) and back (Send), raw | Know which stations exist or pick the version engine: `evcorehq/ocpp` |
+| Reports a closed socket (Closed) and closes one on request (Close) | Define the gateway contract: `ocppapi` |
+| Drains before it stops: takes no new station and closes its sockets a few at a time | Hold any OCPP session state |
+
+`ocpp-gateway` is one piece of the evcore OCPP engine. Every piece can be used
+alone, by any project.
+
+## Requirements
+
+- Go 1.26 or later.
+
+## Install
+
+The program `cmd/ocpp-gateway` and its container image come with the M0
+skeleton. Until then this repository holds only its tooling.
+
+## Usage
+
+The gateway reads its settings from environment variables. Each setting
+changes infrastructure only, never protocol behaviour. The list comes with
+the M0 skeleton.
+
+## Dependencies
+
+The standard library comes first. This module uses only these outside
+modules:
+
+| Module | Why |
+| --- | --- |
+| None yet | `github.com/coder/websocket` comes in through `ocppj-ws`, and gRPC and protobuf through `ocppapi` |
+
+## Documentation
+
+- [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway): the API
+  reference and the runnable examples.
+- [docs/](docs/README.md): design notes and architecture decision records.
+- [AGENTS.md](AGENTS.md): the commands and rules for people and coding
+  agents who change this repository.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). By opening a pull request you accept
+the [Contributor License Agreement](CLA.md).
+
+## License
+
+[MIT](LICENSE), copyright Alexis Sánchez.

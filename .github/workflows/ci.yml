@@ -1,0 +1,386 @@
+name: CI
+
+# A push to a pull request branch runs once, as a pull_request event. main
+# runs on push, so every merged commit gets a result.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+# One run per pull request or branch. A new push to a pull request cancels
+# the run that is still in progress for the older commit. Runs on main are
+# never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  module:
+    name: Module hygiene
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download and verify modules
+        run: go mod download && go mod verify
+
+      - name: Check go mod tidy
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+  test:
+    name: Test (${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # oldstable runs the minimum Go version of go.mod, read from the
+        # file, so it stays the minimum when new Go releases ship. stable is
+        # the latest release.
+        go-version: [oldstable, stable]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go-version == 'stable' && 'stable' || '' }}
+          go-version-file: ${{ matrix.go-version == 'oldstable' && 'go.mod' || '' }}
+          cache: false
+
+      # make test runs every test with the race detector and the race build
+      # tag, and writes the coverage profile to reports/coverage.out.
+      - name: Run tests with the race detector and coverage
+        run: make test
+
+      - name: Coverage summary
+        run: go tool cover -func=reports/coverage.out
+
+      - name: Annotate coverage total
+        run: |
+          total="$(go tool cover -func=reports/coverage.out | tail -n 1 | awk '{print $NF}')"
+          echo "::notice::Total coverage: ${total}"
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-artifacts-${{ matrix.go-version }}-${{ github.run_number }}
+          path: reports
+          retention-days: 7
+
+  # TEMPLATE SWITCH, off by default. A repository with PostgreSQL tests
+  # (build tag "postgres") turns this job on: change "if: false" to
+  # "if: true". The job starts PostgreSQL 19, the only database the engine
+  # supports, and runs every test with the postgres tag against it.
+  postgres:
+    name: PostgreSQL 19 tests
+    if: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run tests against PostgreSQL 19
+        run: make test-postgres
+
+  golangci-lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Create reports directory
+        run: mkdir -p reports
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          # Pinned, so a new release cannot break CI on a push that changed
+          # nothing. Update it on purpose.
+          version: v2.15.0
+          # Include the race, fuzz, bench and postgres build tags so the
+          # opt-in suites are linted too, as in the Makefile. golangci.yml
+          # enables staticcheck, so it has no job of its own.
+          args: --config golangci.yml --build-tags=race,fuzz,bench,postgres --timeout=5m ./...
+
+      - name: Annotate lint findings
+        if: always()
+        run: |
+          if [[ -f reports/golangci-lint.txt ]]; then
+            grep -E '^[^:]+:[0-9]+(:[0-9]+)?:' reports/golangci-lint.txt \
+              | bash scripts/annotate-go-diagnostics.sh error || true
+          fi
+
+      - name: Print lint report
+        if: always()
+        run: cat reports/golangci-lint.txt || true
+
+      - name: Upload lint artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golangci-lint-artifacts-${{ github.run_number }}
+          include-hidden-files: true
+          path: reports/
+
+  vet:
+    name: go vet
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Create reports directory
+        run: mkdir -p reports
+
+      # The race, fuzz, bench and postgres build tags add the opt-in suites,
+      # such as ./tests_fuzz and the PostgreSQL tests, so every push
+      # compiles them.
+      - name: Run go vet
+        run: |
+          set -o pipefail
+          go vet -tags=race,fuzz,bench,postgres ./... 2>&1 | tee reports/vet.txt | bash scripts/annotate-go-diagnostics.sh error
+
+      # int has 32 bits on 386, so this step catches code that does not
+      # compile there, such as an int constant above math.MaxInt32. The race
+      # tag is left out: it is also the tag of the race detector, which 386
+      # does not support.
+      - name: Run go vet for 32-bit (GOARCH=386)
+        run: |
+          set -o pipefail
+          GOARCH=386 go vet -tags=fuzz,bench,postgres ./... 2>&1 | tee reports/vet-386.txt | bash scripts/annotate-go-diagnostics.sh error
+
+      - name: Upload vet artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: govet-artifacts-${{ github.run_number }}
+          include-hidden-files: true
+          path: reports/
+
+  docs:
+    name: Docs smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: List packages
+        run: go list ./...
+
+      - name: Run example tests
+        run: go test -mod=readonly -run '^Example' ./...
+
+      # markdownlint-cli runs with npx, at the version that the Makefile pins.
+      - name: Lint Markdown
+        run: make lint-md
+
+  apidiff:
+    name: API diff
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Create reports directory
+        run: mkdir -p reports
+
+      - name: Install apidiff
+        run: go install golang.org/x/exp/cmd/apidiff@v0.0.0-20261128033645-f63ec7c7eed0
+
+      - name: Compare against the base commit
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # The module path comes from go.mod, so the job is the same in
+          # every repository.
+          MODULE="$(go list -m)"
+
+          # A pull request is compared with the commit it branches from. A
+          # push is compared with the commit it replaces. The first push of
+          # a branch is compared with the point where it leaves main. The
+          # latest tag is the last fallback.
+          zero_sha="0000000000000000000000000000000000000000"
+          base=""
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            base="$(git merge-base "${PR_BASE_SHA}" HEAD)"
+          elif [[ -n "${PUSH_BEFORE}" && "${PUSH_BEFORE}" != "${zero_sha}" ]] \
+            && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            base="${PUSH_BEFORE}"
+          elif git rev-parse --verify --quiet origin/main >/dev/null; then
+            base="$(git merge-base origin/main HEAD)"
+          else
+            base="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
+          fi
+
+          if [[ -z "${base}" ]]; then
+            echo "::notice::No base commit or version tag found; skipping apidiff."
+            exit 0
+          fi
+
+          # A base commit from before the Go module has no public API.
+          if ! git cat-file -e "${base}:go.mod" 2>/dev/null; then
+            echo "::notice::The base commit ${base} has no go.mod; skipping apidiff."
+            exit 0
+          fi
+
+          echo "::notice::Comparing the public API with ${base}"
+
+          worktree="$(mktemp -d)"
+          trap 'git worktree remove --force "${worktree}" >/dev/null 2>&1 || true' EXIT
+          git worktree add --detach "${worktree}" "${base}" >/dev/null
+
+          # apidiff loads packages from the current module, so write the
+          # old API to an export file from inside the old worktree.
+          (cd "${worktree}" && GOWORK=off go mod download \
+            && GOWORK=off apidiff -m -w "${RUNNER_TEMP}/old.exp" "${MODULE}")
+          GOWORK=off go mod download
+
+          GOWORK=off apidiff -m -incompatible "${RUNNER_TEMP}/old.exp" "${MODULE}" \
+            > "${RUNNER_TEMP}/apidiff.raw"
+          grep -v '^Ignoring internal package' "${RUNNER_TEMP}/apidiff.raw" \
+            > reports/apidiff.txt || true
+          cat reports/apidiff.txt
+
+          if [[ ! -s reports/apidiff.txt ]]; then
+            echo "::notice::No incompatible public API changes detected."
+            exit 0
+          fi
+
+          # A change that declares itself breaking passes with a notice. It
+          # does so in a commit message, in the Conventional Commits form:
+          # "type!:" in the subject or a "BREAKING CHANGE:" footer. The pull
+          # request title is not read, because editing it does not rerun
+          # this check.
+          breaking_subject='^[a-z]+(\([^)]*\))?!: '
+          declared=false
+          while IFS= read -r subject; do
+            if [[ "${subject}" =~ ${breaking_subject} ]]; then
+              declared=true
+            fi
+          done < <(git log --format='%s' "${base}..HEAD")
+          if git log --format='%B' "${base}..HEAD" | grep -q '^BREAKING CHANGE: '; then
+            declared=true
+          fi
+
+          if [[ "${declared}" == true ]]; then
+            echo "::notice::Incompatible public API changes vs ${base}, declared as breaking."
+            exit 0
+          fi
+
+          echo "::error::Incompatible public API changes vs ${base}. Mark the change as breaking (type!:) or keep the API compatible."
+          exit 1
+
+      # List the exported API changes since the latest release and suggest
+      # the next version. This step reports only and never fails the job.
+      - name: Report changes since the latest release
+        if: always()
+        continue-on-error: true
+        run: |
+          make --no-print-directory release-check | tee reports/release-check.txt
+          {
+            echo "## Changes since the latest release"
+            echo '```'
+            cat reports/release-check.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  required:
+    name: Required checks
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    needs:
+      - module
+      - test
+      - postgres
+      - golangci-lint
+      - vet
+      - docs
+      - apidiff
+    steps:
+      - name: Verify all checks passed
+        run: |
+          results='${{ toJSON(needs.*.result) }}'
+          echo "${results}" | jq -e 'all(. == "success" or . == "skipped")' > /dev/null
