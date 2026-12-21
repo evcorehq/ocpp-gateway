@@ -20,9 +20,12 @@ const (
 	holdFrames = 16
 	// holdBytes: two frames of the 1 MiB ocppj-ws read limit.
 	holdBytes = 2 << 20
-	// beatEvery and beatLimit: three missed beats make 30 seconds.
+	// beatEvery: one small write per node every 10 seconds. beatLimit:
+	// the node closes its sockets after 20 seconds without a beat, before
+	// the core closes their links at 30, so no frame of a closed link can
+	// follow (ADR 0030 section 5).
 	beatEvery = 10 * time.Second
-	beatLimit = 30 * time.Second
+	beatLimit = 20 * time.Second
 	// retryDelay is the pause before the relay tries a failed Publish,
 	// Receive or Beat again.
 	retryDelay = time.Second

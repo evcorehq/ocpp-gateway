@@ -8,9 +8,9 @@ import (
 
 // beat writes the node heartbeat until ctx ends: at once, then every
 // limits.beatEvery (ADR 0030 section 5). The first good beat closes
-// Ready. When no beat has succeeded for limits.beatLimit, the core has
-// closed the node's sessions, so the relay closes every socket with 1011
-// and the stations connect again.
+// Ready. When no beat has succeeded for limits.beatLimit (20 seconds), the
+// relay closes every socket with 1011, before the core closes the node's
+// links at 30 seconds, and the stations connect again.
 func (r *Relay) beat(ctx context.Context) {
 	last := time.Now()
 

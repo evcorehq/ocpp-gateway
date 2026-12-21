@@ -47,10 +47,11 @@ with the section names of Conventional Changelog. The project follows
   frames in memory, in order, while the queue is down. It closes the socket
   with 1011 "core unavailable" when the station's waiting frames reach
   30 seconds, 16 frames or 2 MiB. It beats for the node every 10 seconds
-  with a new boot id per process, and closes every socket after 30 seconds
-  without a beat. It writes a Send that the queue delivers twice only once.
-  Every message to the core carries the gateway node and the agreed
-  subprotocol, and a Frame its receive time (ADR 0030 sections 2 to 7).
+  with a new boot id per process, and closes every socket after 20 seconds
+  without a beat, before the core closes their links at 30. It writes a
+  Send that the queue delivers twice only once. Every message to the core
+  carries the gateway node and the agreed subprotocol, and a Frame its
+  receive time (ADR 0030 sections 2 to 7).
 
 ### Build System
 
