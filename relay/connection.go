@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
+	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
 	ocppjws "github.com/evcorehq/ocppj-ws"
 )
@@ -21,34 +23,200 @@ const signalBuffer = 1
 // noCode means the relay has not chosen a close code yet.
 const noCode = 0
 
+// none is an empty count, and first the index of the oldest message.
+const (
+	none       = 0
+	first      = 0
+	afterFirst = 1
+)
+
 // connection is one station socket, from its upgrade request to its close.
+//
+// Toward the station it holds the outbox: the Send and Close of the core,
+// in order. Toward the core it holds the messages that wait for the queue,
+// in order, and the last backlog the queue reported for the station.
 type connection struct {
 	socket      *ocppjws.Conn
 	result      chan *gateway.ConnectResult
 	wake        chan struct{}
+	upWake      chan struct{}
+	backlogAt   time.Time
 	id          string
 	station     string
+	gatewayID   string
+	subprotocol string
 	closeReason string
 	outbox      []*gateway.CoreMessage
+	held        []pending
+	backlog     queue.Backlog
+	heldBytes   int64
+	lastSeq     int64
 	closeCode   int
 	mu          sync.Mutex
 	full        bool
+	final       bool
+	dirty       bool
 }
 
-// newConnection returns a connection of station with the connection id id.
-func newConnection(station, id string) *connection {
+// newConnection returns a connection of station with connectionID.
+func newConnection(station, connectionID, gatewayID string) *connection {
 	return &connection{
 		socket:      nil,
 		result:      make(chan *gateway.ConnectResult, signalBuffer),
 		wake:        make(chan struct{}, signalBuffer),
-		id:          id,
+		upWake:      make(chan struct{}, signalBuffer),
+		backlogAt:   time.Time{},
+		id:          connectionID,
 		station:     station,
+		gatewayID:   gatewayID,
+		subprotocol: "",
 		closeReason: "",
 		outbox:      nil,
+		held:        nil,
+		backlog:     queue.Backlog{Messages: none, Bytes: none, Oldest: none},
+		heldBytes:   none,
+		lastSeq:     none,
 		closeCode:   noCode,
 		mu:          sync.Mutex{},
 		full:        false,
+		final:       false,
+		dirty:       false,
 	}
+}
+
+// agree records the subprotocol the core agreed to for conn.
+func (c *connection) agree(subprotocol string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.subprotocol = subprotocol
+}
+
+// envelope returns a GatewayMessage of conn with no body yet. Every one
+// carries the station, the connection, the gateway node and the agreed
+// subprotocol, so a core without a record of the station rebuilds the link
+// from any message (ADR 0030 section 4).
+func (c *connection) envelope() *gateway.GatewayMessage {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return &gateway.GatewayMessage{
+		StationId:    c.station,
+		ConnectionId: c.id,
+		Body:         nil,
+		GatewayId:    c.gatewayID,
+		Subprotocol:  c.subprotocol,
+	}
+}
+
+// fresh reports whether a message of the core with sequence seq is new for
+// conn, and records it. The queue gives each message of a station a
+// growing sequence, and the same one when it delivers it again (ADR 0030
+// section 7).
+func (c *connection) fresh(seq int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if seq <= c.lastSeq {
+		return false
+	}
+
+	c.lastSeq = seq
+
+	return true
+}
+
+// enqueue adds one message for the queue, after the earlier ones.
+func (c *connection) enqueue(msg pending) {
+	c.mu.Lock()
+	c.held = append(c.held, msg)
+	c.heldBytes += int64(len(msg.msg.Body))
+	c.final = c.final || msg.final
+	c.mu.Unlock()
+
+	signal(c.upWake)
+}
+
+// next waits for the oldest message for the queue and returns it. It
+// stays held until published removes it.
+func (c *connection) next() pending {
+	for {
+		c.mu.Lock()
+
+		if len(c.held) > none {
+			msg := c.held[first]
+			c.mu.Unlock()
+
+			return msg
+		}
+
+		c.mu.Unlock()
+		<-c.upWake
+	}
+}
+
+// published removes the oldest message for the queue, which is now on it.
+// It reports whether that was Closed, the last one.
+func (c *connection) published() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	done := c.held[first]
+	c.held = c.held[afterFirst:]
+	c.heldBytes -= int64(len(done.msg.Body))
+	c.dirty = true
+
+	return done.final
+}
+
+// ending reports whether Closed waits for the queue: the socket is gone.
+func (c *connection) ending() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.final
+}
+
+// waiting reports whether a message of conn may still wait for the core:
+// one is held, one was published since the last backlog, or the last
+// backlog was not empty.
+func (c *connection) waiting() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return len(c.held) > none || c.dirty || c.backlog.Messages > none
+}
+
+// setBacklog records the backlog the queue reported now.
+func (c *connection) setBacklog(backlog queue.Backlog) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.backlog = backlog
+	c.backlogAt = time.Now()
+	c.dirty = false
+}
+
+// over reports whether the messages that no core has taken yet reach a
+// limit of ADR 0030 section 2 at now: their count, their size or the age
+// of the oldest. They are the held ones and the backlog of the queue.
+func (c *connection) over(bounds limits, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var oldest time.Duration
+
+	if len(c.held) > none {
+		oldest = now.Sub(c.held[first].at)
+	}
+
+	if c.backlog.Messages > none {
+		oldest = max(oldest, c.backlog.Oldest+now.Sub(c.backlogAt))
+	}
+
+	return len(c.held)+c.backlog.Messages >= bounds.frames ||
+		c.heldBytes+c.backlog.Bytes >= bounds.bytes ||
+		oldest >= bounds.age
 }
 
 // answer hands the ConnectResult of the core to the waiting upgrade. A
@@ -78,6 +246,7 @@ func (c *connection) push(msg *gateway.CoreMessage) {
 					Reason: reasonTooManyFrames,
 				},
 			},
+			GatewayId: c.gatewayID,
 		})
 	default:
 		c.outbox = append(c.outbox, msg)
@@ -85,8 +254,13 @@ func (c *connection) push(msg *gateway.CoreMessage) {
 
 	c.mu.Unlock()
 
+	signal(c.wake)
+}
+
+// signal wakes the one goroutine that waits on wake, if any.
+func signal(wake chan<- struct{}) {
 	select {
-	case c.wake <- struct{}{}:
+	case wake <- struct{}{}:
 	default:
 	}
 }

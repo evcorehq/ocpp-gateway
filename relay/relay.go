@@ -10,10 +10,11 @@ import (
 	"sync"
 	"time"
 
-	ocppgateway "github.com/evcorehq/ocpp-gateway"
+	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
 	ocppjws "github.com/evcorehq/ocppj-ws"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // DefaultConnectTimeout is how long the relay holds an upgrade for the
@@ -37,8 +38,8 @@ const (
 	reasonTooManyFrames  = "too many frames for the station"
 )
 
-// noRequests is the count of open requests of an idle relay.
-const noRequests = 0
+// noTasks is the count of open requests and publishers of an idle relay.
+const noTasks = 0
 
 // noTimeout is the zero [Options.ConnectTimeout]: use the default.
 const noTimeout time.Duration = 0
@@ -47,16 +48,10 @@ const noTimeout time.Duration = 0
 // WebSocketPingInterval and the gateway answers (OCPP-J 1.6 section 5.3).
 const noPings time.Duration = 0
 
-// receiveRetryDelay is the pause after a failed [ocppgateway.Queue.Receive]
-// before the relay asks again.
-const receiveRetryDelay = time.Second
-
-// closedPublishTimeout bounds the publish of Closed after the socket ended,
-// when the context of the connection is already gone.
-const closedPublishTimeout = 10 * time.Second
-
-// drainParallel is how many sockets [Relay.Drain] closes at a time. Each
-// close waits up to 5 seconds for the close frame of the station.
+// drainParallel is how many sockets the relay closes at a time. Each close
+// waits up to 5 seconds for the close frame of the station, so about 64
+// sockets close inside the 10 second drain bound of ADR 0030 section 8,
+// even when no station answers. Most stations answer at once.
 const drainParallel = 32
 
 // ErrStationMismatch is reported through [Options.OnError] when the core
@@ -71,8 +66,8 @@ var ErrEmptyMessage = errors.New("relay: message from the core is empty")
 // Options change how a [Relay] works. The zero value is ready to use.
 type Options struct {
 	// OnError, when not nil, receives each problem that the relay meets but
-	// cannot return to a caller: a failed Receive, a message from the core
-	// that does not decode, a failed publish. It must not block. The
+	// cannot return to a caller: a failed Receive, Publish or Beat, a
+	// message from the core that does not decode. It must not block. The
 	// program logs them.
 	OnError func(err error)
 
@@ -88,21 +83,25 @@ type Options struct {
 // Relay moves the frames of the station sockets to and from the queue. It
 // is an [http.Handler] for the station listener.
 //
-// Run [Relay.Run] to apply the messages of the core, and [Relay.Drain] to
-// stop. A Relay is safe for concurrent use.
+// Run [Relay.Run] to beat and to apply the messages of the core, wait for
+// [Relay.Ready] before the listener takes stations, and call [Relay.Drain]
+// to stop. A Relay is safe for concurrent use.
 type Relay struct {
-	queue     ocppgateway.Queue
-	options   Options
+	queue     queue.Gateway
 	ws        *ocppjws.Handler
+	conns     map[string]*connection
+	stopped   chan struct{}
+	idle      chan struct{}
+	ready     chan struct{}
+	options   Options
 	gatewayID string
-
-	stopped chan struct{}
-	idle    chan struct{}
-	conns   map[string]*connection
-
-	mu       sync.Mutex
-	active   int
-	draining bool
+	boot      string
+	ids       *uuidSource
+	limits    limits
+	active    int
+	mu        sync.Mutex
+	readyOnce sync.Once
+	draining  bool
 }
 
 // slotKey is the context key of the [slot] of one HTTP request.
@@ -115,10 +114,11 @@ type slot struct {
 	conn *connection
 }
 
-// New returns a relay that publishes to queue as the gateway node
-// gatewayID.
+// New returns a relay for the gateway node gatewayID on its end of the
+// queue. The node gets a new boot id, a UUID version 7 (ADR 0030 section
+// 5).
 func New(
-	queue ocppgateway.Queue,
+	end queue.Gateway,
 	gatewayID string,
 	options Options,
 ) *Relay {
@@ -127,17 +127,28 @@ func New(
 	}
 
 	relay := &Relay{
-		queue:     queue,
-		options:   options,
+		queue:     end,
 		ws:        nil,
-		gatewayID: gatewayID,
+		conns:     make(map[string]*connection),
 		stopped:   make(chan struct{}),
 		idle:      make(chan struct{}),
-		conns:     make(map[string]*connection),
+		ready:     make(chan struct{}),
+		options:   options,
+		gatewayID: gatewayID,
+		boot:      "",
+		ids: &uuidSource{
+			last:    noTasks,
+			counter: counterStart,
+			mu:      sync.Mutex{},
+		},
+		limits:    defaultLimits(),
+		active:    noTasks,
 		mu:        sync.Mutex{},
-		active:    noRequests,
+		readyOnce: sync.Once{},
 		draining:  false,
 	}
+
+	relay.boot = relay.ids.next(time.Now())
 
 	relay.ws = &ocppjws.Handler{
 		Accept:       relay.accept,
@@ -168,46 +179,40 @@ func (r *Relay) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	// socket is gone.
 	if held.conn != nil && r.remove(held.conn) {
 		code, reason := held.conn.closeStatus(nil)
-		r.publishClosed(ctx, held.conn, code, reason)
+		closed(held.conn, code, reason)
 	}
 }
 
-// heldSlot returns the slot of the request behind ctx, or nil.
-func heldSlot(ctx context.Context) *slot {
-	held, ok := ctx.Value(slotKey{}).(*slot)
-	if !ok {
-		return nil
-	}
-
-	return held
+// Ready is closed once the node's first beat is on the queue. Open the
+// station listener only then, so no station connects before the core can
+// know the node.
+func (r *Relay) Ready() <-chan struct{} {
+	return r.ready
 }
 
-// Run applies the messages of the core until ctx ends: ConnectResult,
-// Send and Close. A failed Receive is reported through [Options.OnError]
-// and tried again after a short pause, so a queue that comes back is used
-// again. Run returns nil when ctx ends.
+// Run beats for the node and applies the messages of the core until ctx
+// ends: ConnectResult, Send and Close. A failed Receive or Beat is
+// reported through [Options.OnError] and tried again, so a queue that
+// comes back is used again. Run returns nil when ctx ends.
 func (r *Relay) Run(ctx context.Context) error {
+	var beats sync.WaitGroup
+
+	beats.Go(func() { r.beat(ctx) })
+
 	for r.receive(ctx) {
 	}
+
+	beats.Wait()
 
 	return nil
 }
 
 // Drain stops the relay. It refuses every new upgrade, closes each open
-// socket with 1001 Going Away and waits until every connection has ended
-// and its Closed is published. It returns an error when ctx ends first.
+// socket with 1001 Going Away, and waits until every connection has ended
+// and its Closed is published (ADR 0030 section 8). It returns an error
+// when ctx ends first.
 func (r *Relay) Drain(ctx context.Context) error {
-	limit := make(chan struct{}, drainParallel)
-
-	for _, conn := range r.stop() {
-		limit <- struct{}{}
-
-		go func() {
-			defer func() { <-limit }()
-
-			conn.close(codeGoingAway, reasonGatewayStops)
-		}()
-	}
+	closeAll(r.stop(), codeGoingAway, reasonGatewayStops)
 
 	select {
 	case <-r.idle:
@@ -220,7 +225,7 @@ func (r *Relay) Drain(ctx context.Context) error {
 // receive applies the next message of the core. It reports false when ctx
 // has ended.
 func (r *Relay) receive(ctx context.Context) bool {
-	msg, err := r.queue.Receive(ctx)
+	delivery, err := r.queue.Receive(ctx)
 
 	switch {
 	case ctx.Err() != nil:
@@ -228,11 +233,33 @@ func (r *Relay) receive(ctx context.Context) bool {
 	case err != nil:
 		r.report(fmt.Errorf("relay: receive: %w", err))
 
-		return sleep(ctx, receiveRetryDelay)
+		return sleep(ctx, r.limits.retry)
 	default:
-		r.route(msg)
+		r.route(delivery.Message(), delivery.Seq())
+
+		// The message is in the connection's hands now. When Ack fails,
+		// the queue delivers it again and the sequence check drops it.
+		err = delivery.Ack(ctx)
+		if err != nil {
+			r.report(fmt.Errorf("relay: ack: %w", err))
+		}
 
 		return true
+	}
+}
+
+// closeAll closes conns with code and reason, drainParallel at a time.
+func closeAll(conns []*connection, code int, reason string) {
+	limit := make(chan struct{}, drainParallel)
+
+	for _, conn := range conns {
+		limit <- struct{}{}
+
+		go func() {
+			defer func() { <-limit }()
+
+			conn.close(code, reason)
+		}()
 	}
 }
 
@@ -245,10 +272,18 @@ func (r *Relay) stop() []*connection {
 		r.draining = true
 		close(r.stopped)
 
-		if r.active == noRequests {
+		if r.active == noTasks {
 			close(r.idle)
 		}
 	}
+
+	return slices.Collect(maps.Values(r.conns))
+}
+
+// open returns the open connections.
+func (r *Relay) open() []*connection {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
 	return slices.Collect(maps.Values(r.conns))
 }
@@ -267,13 +302,22 @@ func (r *Relay) begin() bool {
 	return true
 }
 
-// end counts one request less.
+// keep counts one more task that must end before a drain does, also while
+// the relay drains. The caller runs inside a counted request.
+func (r *Relay) keep() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.active++
+}
+
+// end counts one request or task less.
 func (r *Relay) end() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.active--
-	if r.active == noRequests && r.draining {
+	if r.active == noTasks && r.draining {
 		close(r.idle)
 	}
 }
@@ -308,105 +352,6 @@ func (r *Relay) lookup(id string) *connection {
 	return r.conns[id]
 }
 
-// accept publishes Connect and waits for the ConnectResult of the core.
-func (r *Relay) accept(
-	ctx context.Context,
-	handshake ocppjws.Handshake,
-) (string, error) {
-	held := heldSlot(ctx)
-	if held == nil {
-		return "", &ocppjws.RefusalError{
-			StatusCode: http.StatusInternalServerError,
-		}
-	}
-
-	conn := newConnection(handshake.Identity, newUUIDv7(time.Now()))
-	r.add(conn)
-
-	err := r.publish(ctx, conn, &gateway.GatewayMessage{
-		StationId:    conn.station,
-		ConnectionId: conn.id,
-		Body: &gateway.GatewayMessage_Connect{
-			Connect: r.connectMessage(handshake),
-		},
-	})
-	if err != nil {
-		r.remove(conn)
-
-		return "", &ocppjws.RefusalError{
-			StatusCode: http.StatusServiceUnavailable,
-		}
-	}
-
-	return r.await(ctx, held, conn)
-}
-
-// await waits for the ConnectResult of conn and turns it into the answer of
-// the upgrade.
-func (r *Relay) await(
-	ctx context.Context,
-	held *slot,
-	conn *connection,
-) (string, error) {
-	timer := time.NewTimer(r.options.ConnectTimeout)
-	defer timer.Stop()
-
-	var result *gateway.ConnectResult
-
-	select {
-	case result = <-conn.result:
-	case <-timer.C:
-	case <-r.stopped:
-	case <-ctx.Done():
-	}
-
-	if result.GetAccepted() != nil {
-		subprotocol := result.GetAccepted().GetSubprotocol()
-		if subprotocol == "" {
-			conn.setCloseStatus(codeProtocolError, reasonNoSubprotocol)
-		}
-
-		held.conn = conn
-
-		return subprotocol, nil
-	}
-
-	r.remove(conn)
-
-	if result.GetRefused() != nil {
-		return "", &ocppjws.RefusalError{
-			StatusCode: int(result.GetRefused().GetHttpStatus()),
-		}
-	}
-
-	// No answer: the core may still have opened a session for this
-	// connection, so it learns that the socket never opened.
-	r.publishClosed(ctx, conn, codeAbnormalClosure, reasonConnectTimeout)
-
-	return "", &ocppjws.RefusalError{
-		StatusCode: http.StatusServiceUnavailable,
-	}
-}
-
-// connectMessage builds Connect from the facts of the HTTP request.
-func (r *Relay) connectMessage(handshake ocppjws.Handshake) *gateway.Connect {
-	var certificates [][]byte
-
-	if handshake.TLS != nil {
-		for _, certificate := range handshake.TLS.PeerCertificates {
-			certificates = append(certificates, certificate.Raw)
-		}
-	}
-
-	return &gateway.Connect{
-		GatewayId:          r.gatewayID,
-		Subprotocols:       handshake.Subprotocols,
-		Tls:                handshake.TLS != nil,
-		ClientCertificates: certificates,
-		Authorization:      handshake.Authorization,
-	}
-}
-
 // serve moves the frames of one accepted socket until it closes, then
 // publishes Closed.
 func (r *Relay) serve(ctx context.Context, socket *ocppjws.Conn) {
@@ -420,25 +365,26 @@ func (r *Relay) serve(ctx context.Context, socket *ocppjws.Conn) {
 	conn := held.conn
 	conn.attach(socket)
 
-	var writer sync.WaitGroup
+	var helpers sync.WaitGroup
 
 	done := make(chan struct{})
 
-	writer.Go(func() { conn.write(ctx, done) })
+	helpers.Go(func() { conn.write(ctx, done) })
+	helpers.Go(func() { r.watch(ctx, conn, done) })
 
 	err := r.read(ctx, conn)
 
 	close(done)
-	writer.Wait()
+	helpers.Wait()
 
 	if r.remove(conn) {
 		code, reason := conn.closeStatus(err)
-		r.publishClosed(ctx, conn, code, reason)
+		closed(conn, code, reason)
 	}
 }
 
-// read publishes each frame of conn in order until the socket ends. It
-// returns the error that ended it.
+// read hands each frame of conn to its publisher, in order, until the
+// socket ends. It returns the error that ended it.
 func (r *Relay) read(ctx context.Context, conn *connection) error {
 	for {
 		data, err := conn.socket.Read(ctx)
@@ -446,77 +392,41 @@ func (r *Relay) read(ctx context.Context, conn *connection) error {
 			return fmt.Errorf("relay: read: %w", err)
 		}
 
-		err = r.publish(ctx, conn, &gateway.GatewayMessage{
-			StationId:    conn.station,
-			ConnectionId: conn.id,
-			Body: &gateway.GatewayMessage_Frame{
-				Frame: &gateway.Frame{Data: data},
-			},
-		})
-		if err != nil {
-			// The frame cannot reach the core, and a later frame must not
-			// overtake it, so the socket closes and the station connects
-			// again (ADR 0030 section 2).
-			conn.close(codeInternalError, reasonCoreAway)
+		// The receive time is the time of the frame for the core, also
+		// when it waited in the queue (ocppapi Frame.received_at).
+		msg := conn.envelope()
+		msg.Body = &gateway.GatewayMessage_Frame{
+			Frame: &gateway.Frame{Data: data, ReceivedAt: timestamppb.Now()},
 		}
+
+		hold(conn, msg, false)
+		r.check(conn)
 	}
 }
 
-// publishClosed publishes Closed for conn. It still publishes when ctx has
-// ended, within closedPublishTimeout.
-func (r *Relay) publishClosed(
-	ctx context.Context,
-	conn *connection,
-	code int,
-	reason string,
-) {
-	ctx, cancel := context.WithTimeout(
-		context.WithoutCancel(ctx), closedPublishTimeout,
-	)
-	defer cancel()
-
-	_ = r.publish(ctx, conn, &gateway.GatewayMessage{
-		StationId:    conn.station,
-		ConnectionId: conn.id,
-		Body: &gateway.GatewayMessage_Closed{
-			Closed: &gateway.Closed{
-				Code:   uint32(code), //nolint:gosec // RFC 6455 codes fit.
-				Reason: reason,
-			},
+// closed hands Closed for conn to its publisher, after its frames.
+func closed(conn *connection, code int, reason string) {
+	msg := conn.envelope()
+	msg.Body = &gateway.GatewayMessage_Closed{
+		Closed: &gateway.Closed{
+			Code:   uint32(code), //nolint:gosec // RFC 6455 codes fit.
+			Reason: reason,
 		},
-	})
+	}
+
+	hold(conn, msg, true)
 }
 
-// publish encodes msg and puts it on the queue. A failure is also reported
-// through [Options.OnError].
-func (r *Relay) publish(
-	ctx context.Context,
-	conn *connection,
-	msg *gateway.GatewayMessage,
-) error {
-	body, err := proto.Marshal(msg)
-	if err == nil {
-		err = r.queue.Publish(ctx, ocppgateway.Message{
-			StationID: conn.station,
-			Body:      body,
-		})
-	}
+// encode turns msg into a queue message of conn's station.
+func encode(conn *connection, msg *gateway.GatewayMessage) queue.Message {
+	// A GatewayMessage of the generated code always encodes.
+	body, _ := proto.Marshal(msg)
 
-	if err != nil {
-		err = fmt.Errorf(
-			"relay: publish for station %q connection %s: %w",
-			conn.station, conn.id, err,
-		)
-		r.report(err)
-
-		return err
-	}
-
-	return nil
+	return queue.Message{StationID: conn.station, Node: "", Body: body}
 }
 
 // route hands one message of the core to its connection.
-func (r *Relay) route(msg ocppgateway.Message) {
+func (r *Relay) route(msg queue.Message, seq int64) {
 	var core gateway.CoreMessage
 
 	err := proto.Unmarshal(msg.Body, &core)
@@ -529,12 +439,14 @@ func (r *Relay) route(msg ocppgateway.Message) {
 	}
 
 	conn := r.lookup(core.GetConnectionId())
-	if conn == nil {
-		// The socket is already closed: the message has no one to reach.
+	if conn == nil || !conn.fresh(seq) {
+		// The socket is already closed, or the message came twice.
 		return
 	}
 
-	if core.GetStationId() != conn.station {
+	switch {
+	case queue.StationKey(core.GetStationId()) !=
+		queue.StationKey(conn.station):
 		r.report(fmt.Errorf(
 			"%w: connection %s is station %q, message names %q",
 			ErrStationMismatch,
@@ -542,25 +454,13 @@ func (r *Relay) route(msg ocppgateway.Message) {
 			conn.station,
 			core.GetStationId(),
 		))
-
-		return
+	case core.GetConnectResult() != nil:
+		conn.answer(core.GetConnectResult())
+	case core.GetSend() == nil && core.GetClose() == nil:
+		r.report(fmt.Errorf("%w: connection %s", ErrEmptyMessage, conn.id))
+	default:
+		conn.push(&core)
 	}
-
-	if result := core.GetConnectResult(); result != nil {
-		conn.answer(result)
-
-		return
-	}
-
-	if core.GetSend() == nil && core.GetClose() == nil {
-		r.report(fmt.Errorf(
-			"%w: connection %s", ErrEmptyMessage, conn.id,
-		))
-
-		return
-	}
-
-	conn.push(&core)
 }
 
 // report hands err to [Options.OnError].
@@ -568,6 +468,16 @@ func (r *Relay) report(err error) {
 	if r.options.OnError != nil {
 		r.options.OnError(err)
 	}
+}
+
+// heldSlot returns the slot of the request behind ctx, or nil.
+func heldSlot(ctx context.Context) *slot {
+	held, ok := ctx.Value(slotKey{}).(*slot)
+	if !ok {
+		return nil
+	}
+
+	return held
 }
 
 // sleep waits for delay. It reports false when ctx ends first.

@@ -29,6 +29,33 @@
 // A connection id is never reused. The relay drops a message from the core
 // whose connection id names a socket that is already closed.
 //
+// Every message to the core carries the station id, the connection id,
+// the gateway node and the agreed subprotocol, so a core without a record
+// of the station rebuilds the link from any message (ADR 0030 section 4).
+// A Frame also carries the time the relay read it.
+//
+// # Recovery
+//
+// The relay keeps a station's socket open while the core is away (ADR 0030
+// sections 2 and 3). The frames wait in the queue, and the core takes them
+// in order when it is back. While the queue itself is down, they wait in
+// memory and go out in order when it works again. The socket closes with
+// 1011 "core unavailable", and the station goes offline as the spec allows,
+// when the frames of the station that no core has taken reach one of these
+// limits:
+//
+//   - the oldest is 30 seconds old: the station's own CALL has timed out;
+//   - 16 frames wait: a station has one CALL in flight;
+//   - 2 MiB wait: two frames of the largest size.
+//
+// [Relay.Run] beats for the node every 10 seconds with a boot id that is
+// new for each process (ADR 0030 section 5). When no beat has reached the
+// queue for 30 seconds, the core has closed the node's sessions, so the
+// relay closes every socket with 1011 and the stations connect again.
+//
+// The queue may deliver a message of the core twice. The relay writes it
+// to the socket once: it checks the sequence of each delivery.
+//
 // # Stopping
 //
 // [Relay.Drain] stops the relay: it refuses every new upgrade with 503,
