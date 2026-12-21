@@ -35,6 +35,7 @@
 //
 // # Status
 //
-// This is the M0 skeleton. The WebSocket transport (ocppj-ws), the gateway
-// contract messages (ocppapi) arrive in M1.
+// Package relay moves the station frames to and from the queue. The
+// PostgreSQL queue backend and the program that joins them arrive later in
+// M1.
 package ocppgateway

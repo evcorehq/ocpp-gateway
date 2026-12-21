@@ -2,7 +2,13 @@ module github.com/evcorehq/ocpp-gateway
 
 go 1.26.0
 
-require github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
+require (
+	github.com/coder/websocket v1.8.17
+	github.com/evcorehq/ocppapi v0.0.0-20261221132431-6698a15f3d84
+	github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d
+	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
+	google.golang.org/protobuf v1.36.12
+)
 
 require (
 	dario.cat/mergo v1.0.2 // indirect

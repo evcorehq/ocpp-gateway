@@ -15,6 +15,8 @@ What belongs here:
   station listener and composes the pieces below. It holds no logic of its
   own beyond that.
 - The root package `ocppgateway`: the gateway settings.
+- Package `relay`: the station side of the gateway contract. It serves the
+  sockets through ocppj-ws and moves frames to and from the queue, unread.
 - The package `queue`: the queue port that carries the gateway contract. The
   core imports it too (ADR 0030 of evcorehq/ocpp), so it imports nothing but
   the standard library.
@@ -24,9 +26,8 @@ What belongs here:
 - Draining: on stop, take no new station and close the sockets a few at a
   time.
 
-Coverage: every package is at 100% except `main()` in `cmd/ocpp-gateway`.
-It only wires SIGINT and SIGTERM to `run` and exits with its code; the
-tests cover `run` and everything below it.
+Coverage: each package stays above the floor of docs/testing.md
+(70%, `cmd/*` 50%).
 
 What belongs to another piece. Do not add it here:
 

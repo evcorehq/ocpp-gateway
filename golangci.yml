@@ -79,6 +79,9 @@ linters:
           # Standard library first. A module from outside the standard
           # library comes in only when the plan lists it, and the README
           # names it with its reason.
+          files:
+            - $all
+            - "!$test"
           allow:
             - $gostd
             - github.com/evcorehq/ocpp-gateway
@@ -86,14 +89,29 @@ linters:
             # Testcontainers (docs/testing.md, ADR 0029 of evcorehq/ocpp).
             - github.com/evcorehq/testkit
             # The plan ("Repositories and modules") lets the gateway import
-            # these pieces. Each one joins the list in the commit that
-            # first imports it:
-            # - github.com/evcorehq/ocppj-ws: the station WebSocket.
-            # - github.com/evcorehq/ocppapi: the gateway contract, with
-            #   google.golang.org/grpc and google.golang.org/protobuf.
+            # these pieces.
+            # The station WebSocket.
+            - github.com/evcorehq/ocppj-ws
+            # The gateway contract, encoded with protobuf.
+            - github.com/evcorehq/ocppapi
+            - google.golang.org/protobuf
+            # Each one joins the list in the commit that first imports it:
             # - github.com/evcorehq/ocppsecurity: from M2.
             # - a PostgreSQL, NATS or Kafka client, each only inside its
             #   own queue adapter package.
+        tests:
+          # Tests may also use the WebSocket library of ocppj-ws as the
+          # client side of a station socket. It sends plain text frames;
+          # it is no station model.
+          files:
+            - $test
+          allow:
+            - $gostd
+            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppj-ws
+            - github.com/evcorehq/ocppapi
+            - google.golang.org/protobuf
+            - github.com/coder/websocket
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
