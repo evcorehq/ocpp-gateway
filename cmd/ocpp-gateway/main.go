@@ -1,12 +1,17 @@
 // Command ocpp-gateway is the OCPP-J gateway program. It holds the WebSocket
 // connections of the charging stations and moves their text frames to the
-// core through a queue, unread.
+// core through the queue, unread (ADR 0030 of github.com/evcorehq/ocpp).
 //
 // It reads its settings from environment variables; package ocppgateway
-// lists them. It stops cleanly on SIGINT or SIGTERM.
+// lists them. The queue runs in PostgreSQL, on the database of
+// OCPP_DATABASE_URL. The core creates the queue tables with its migrations;
+// the gateway waits for them.
 //
-// M0 skeleton: the station listener answers every request with 503 Service
-// Unavailable. The WebSocket transport and the queue arrive in M1.
+// On start the gateway beats on the queue and opens the station listener
+// only after the first beat, so a station never connects to a node that
+// cannot reach the queue. On SIGINT or SIGTERM it stops taking stations,
+// closes every socket with 1001 Going Away, publishes Closed for each, and
+// exits within 10 seconds.
 package main
 
 import (
@@ -24,10 +29,40 @@ import (
 	"time"
 
 	ocppgateway "github.com/evcorehq/ocpp-gateway"
+	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocpp-gateway/relay"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// servedBuffer holds the one result of the serve goroutine.
-const servedBuffer = 1
+// resultBuffer holds the one result of a goroutine, so it never blocks
+// when nobody reads it.
+const resultBuffer = 1
+
+// maxDatabaseConns bounds the PostgreSQL connections of the gateway. Every
+// open socket has a publisher, and a burst of frames from many stations
+// would otherwise open a connection each. Beyond the bound, calls wait for
+// a free connection.
+const maxDatabaseConns = 16
+
+// defaultReadLimit keeps the frame size limit of ocppj-ws, 1 MiB.
+const defaultReadLimit = 0
+
+// logError is the log attribute of an error.
+const logError = "error"
+
+// errQueueNotSupported is returned for an OCPP_QUEUE_URL. Only the
+// PostgreSQL queue exists so far.
+var errQueueNotSupported = errors.New(
+	"is not supported yet; leave it empty to run the queue in PostgreSQL",
+)
+
+// queueOpener opens the gateway end of the queue. closeEnd releases what
+// the end holds. Tests pass an in-memory queue.
+type queueOpener func(
+	settings ocppgateway.Settings,
+) (end queue.Gateway, closeEnd func() error, err error)
 
 // Exit codes of the program.
 const (
@@ -36,12 +71,13 @@ const (
 	exitSettings = 2
 )
 
-// shutdownTimeout bounds how long the listener waits for open requests on
-// stop. readHeaderTimeout bounds how long a station may take to send the
-// HTTP headers of its WebSocket handshake. The station server sets no
-// ReadTimeout, WriteTimeout or IdleTimeout: they would put a deadline on
-// the connection and cut long-lived WebSockets. net/http clears the read
-// deadline once the headers are read.
+// shutdownTimeout bounds the stop: the listener's open requests and the
+// drain of the sockets (ADR 0030 section 8). readHeaderTimeout bounds how
+// long a station may take to send the HTTP headers of its WebSocket
+// handshake. The station server sets no ReadTimeout, WriteTimeout or
+// IdleTimeout: they would put a deadline on the connection and cut
+// long-lived WebSockets. net/http clears the read deadline once the
+// headers are read.
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
@@ -51,7 +87,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(
 		context.Background(), os.Interrupt, syscall.SIGTERM,
 	)
-	code := run(ctx, os.Getenv, os.Stderr, nil)
+	code := run(ctx, os.Getenv, os.Stderr, nil, openPostgres)
 
 	stop()
 	os.Exit(code)
@@ -59,12 +95,13 @@ func main() {
 
 // run starts the gateway and blocks until ctx ends. It returns the process
 // exit code. ready, when not nil, receives the listener address once the
-// gateway accepts connections.
+// gateway accepts connections. open opens the queue.
 func run(
 	ctx context.Context,
 	getenv func(string) string,
 	stderr io.Writer,
 	ready chan<- net.Addr,
+	open queueOpener,
 ) int {
 	settings, err := ocppgateway.LoadSettings(getenv)
 
@@ -74,14 +111,36 @@ func run(
 	}))
 
 	if err != nil {
-		logger.Error("settings", "error", err)
+		logger.Error("settings", logError, err)
 
 		return exitSettings
 	}
 
-	err = serve(ctx, settings, logger, ready)
+	if settings.QueueURL != nil {
+		logger.Error("settings", logError, fmt.Errorf("%s: scheme %s %w",
+			ocppgateway.EnvQueueURL, settings.QueueURL.Scheme,
+			errQueueNotSupported))
+
+		return exitSettings
+	}
+
+	end, closeEnd, err := open(settings)
 	if err != nil {
-		logger.Error("gateway stopped", "error", err)
+		logger.Error("open the queue", logError, err)
+
+		return exitFailure
+	}
+
+	defer func() {
+		closeErr := closeEnd()
+		if closeErr != nil {
+			logger.Warn("close the queue", logError, closeErr)
+		}
+	}()
+
+	err = serve(ctx, settings, logger, ready, end)
+	if err != nil {
+		logger.Error("gateway stopped", logError, err)
 
 		return exitFailure
 	}
@@ -91,6 +150,29 @@ func run(
 	return exitOK
 }
 
+// openPostgres opens the gateway end of the PostgreSQL queue on the
+// database of settings, with the pgx driver.
+//
+//nolint:ireturn // The queue port is an interface.
+func openPostgres(
+	settings ocppgateway.Settings,
+) (queue.Gateway, func() error, error) {
+	config, err := pgx.ParseConfig(settings.DatabaseURL.String())
+	if err != nil {
+		return nil, nil, fmt.Errorf("database URL: %w", err)
+	}
+
+	database := stdlib.OpenDB(*config)
+	database.SetMaxOpenConns(maxDatabaseConns)
+
+	end, err := postgres.NewGateway(database, settings.GatewayID)
+	if err != nil {
+		return nil, nil, errors.Join(err, database.Close())
+	}
+
+	return end, database.Close, nil
+}
+
 // stationServer is the part of *http.Server that the gateway uses. Tests
 // replace it to reach the error paths of a real server.
 type stationServer interface {
@@ -98,34 +180,52 @@ type stationServer interface {
 	Shutdown(ctx context.Context) error
 }
 
-// serve runs the station listener until ctx ends.
+// drainer is the part of *relay.Relay that the stop uses.
+type drainer interface {
+	Drain(ctx context.Context) error
+}
+
+// serve runs the relay and, once it is ready, the station listener, until
+// ctx ends.
 func serve(
 	ctx context.Context,
 	settings ocppgateway.Settings,
 	logger *slog.Logger,
 	ready chan<- net.Addr,
+	end queue.Gateway,
 ) error {
 	tlsConfig, err := settings.TLSConfig()
 	if err != nil {
 		return fmt.Errorf("station TLS: %w", err)
 	}
 
-	var listenConfig net.ListenConfig
+	stations := relay.New(end, settings.GatewayID, relay.Options{
+		OnError: func(err error) {
+			logger.Warn("relay", logError, err)
+		},
+		ConnectTimeout: relay.DefaultConnectTimeout,
+		ReadLimit:      defaultReadLimit,
+	})
 
-	listener, err := listenConfig.Listen(
-		ctx, "tcp", settings.StationListenAddress,
-	)
-	if err != nil {
-		return fmt.Errorf("listen for stations: %w", err)
+	stopRelay := runRelay(ctx, stations)
+	defer stopRelay()
+
+	logger.Info("waiting for the queue", "gateway_id", settings.GatewayID)
+
+	select {
+	case <-stations.Ready():
+	case <-ctx.Done():
+		return nil
 	}
 
-	if tlsConfig != nil {
-		listener = tls.NewListener(listener, tlsConfig)
+	listener, err := listen(ctx, settings.StationListenAddress, tlsConfig)
+	if err != nil {
+		return err
 	}
 
 	//nolint:exhaustruct_v5 // The other fields keep the net/http defaults.
 	server := &http.Server{
-		Handler:           http.HandlerFunc(unavailable),
+		Handler:           stations,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
@@ -133,20 +233,58 @@ func serve(
 	logger.Info("gateway listening",
 		"address", listener.Addr().String(), "tls", tlsConfig != nil)
 
-	return runServer(ctx, server, listener, ready)
+	return runServer(ctx, server, stations, listener, ready)
+}
+
+// runRelay runs the relay in a goroutine and returns the function that
+// stops it and waits for it. The relay runs on after ctx ends, until the
+// drain is over: the Closed of each socket goes out on the queue then.
+func runRelay(ctx context.Context, stations *relay.Relay) func() {
+	runCtx, stopRelay := context.WithCancel(context.WithoutCancel(ctx))
+	relayDone := make(chan struct{})
+
+	go func() {
+		defer close(relayDone)
+
+		// Run reports its problems through OnError and returns nil.
+		_ = stations.Run(runCtx)
+	}()
+
+	return func() {
+		stopRelay()
+		<-relayDone
+	}
+}
+
+// listen opens the station listener on address, with TLS when tlsConfig
+// is not nil.
+func listen(
+	ctx context.Context, address string, tlsConfig *tls.Config,
+) (net.Listener, error) {
+	var listenConfig net.ListenConfig
+
+	listener, err := listenConfig.Listen(ctx, "tcp", address)
+	if err != nil {
+		return nil, fmt.Errorf("listen for stations: %w", err)
+	}
+
+	if tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
+	}
+
+	return listener, nil
 }
 
 // runServer serves the stations on listener until ctx ends or the server
-// fails, then stops the server.
+// fails, then stops the server and drains the sockets.
 func runServer(
 	ctx context.Context,
 	server stationServer,
+	stations drainer,
 	listener net.Listener,
 	ready chan<- net.Addr,
 ) error {
-	// Buffered, so the serve goroutine never blocks when nobody reads it,
-	// for example after a failed shutdown.
-	served := make(chan error, servedBuffer)
+	served := make(chan error, resultBuffer)
 
 	go func() { served <- server.Serve(listener) }()
 
@@ -158,27 +296,47 @@ func runServer(
 	case err := <-served:
 		return fmt.Errorf("serve stations: %w", err)
 	case <-ctx.Done():
-		return shutdown(ctx, server, served)
+		return shutdown(ctx, server, stations, served)
 	}
 }
 
-// shutdown stops the server and waits for its serve loop to end.
+// shutdown stops the listener and drains the sockets, both within
+// shutdownTimeout, then waits for the serve loop to end.
 //
 // Shutdown does not close or wait for hijacked connections, and every
-// WebSocket is one. shutdownTimeout therefore does not drain stations: M1
-// adds its own drain step that closes each socket with 1001 Going Away
-// (RFC 6455 section 7.4.1), a few at a time.
+// WebSocket is one. The drain closes them: each socket gets 1001 Going
+// Away (RFC 6455 section 7.4.1) and the core gets Closed. The two run at
+// once, because Shutdown waits for the upgrades that still wait for their
+// ConnectResult, and the drain is what ends that wait.
 func shutdown(
-	ctx context.Context, server stationServer, served <-chan error,
+	ctx context.Context,
+	server stationServer,
+	stations drainer,
+	served <-chan error,
 ) error {
 	shutdownCtx, cancel := context.WithTimeout(
 		context.WithoutCancel(ctx), shutdownTimeout,
 	)
 	defer cancel()
 
+	drained := make(chan error, resultBuffer)
+
+	go func() { drained <- stations.Drain(shutdownCtx) }()
+
+	var errs []error
+
 	err := server.Shutdown(shutdownCtx)
 	if err != nil {
-		return fmt.Errorf("stop station listener: %w", err)
+		errs = append(errs, fmt.Errorf("stop station listener: %w", err))
+	}
+
+	err = <-drained
+	if err != nil {
+		errs = append(errs, fmt.Errorf("drain stations: %w", err))
+	}
+
+	if errs != nil {
+		return errors.Join(errs...)
 	}
 
 	err = <-served
@@ -187,11 +345,4 @@ func shutdown(
 	}
 
 	return nil
-}
-
-// unavailable answers every station request until the WebSocket transport
-// arrives in M1.
-func unavailable(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, "ocpp-gateway: station transport not available yet",
-		http.StatusServiceUnavailable)
 }

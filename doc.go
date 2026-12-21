@@ -35,7 +35,7 @@
 //
 // # Status
 //
-// Package relay moves the station frames to and from the queue. The
-// PostgreSQL queue backend and the program that joins them arrive later in
-// M1.
+// The program cmd/ocpp-gateway joins package relay to the PostgreSQL queue
+// (package queue/postgres). NATS JetStream and Kafka, named by
+// OCPP_QUEUE_URL, come later; until then the program refuses that setting.
 package ocppgateway

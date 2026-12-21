@@ -79,10 +79,21 @@ SIGINT or SIGTERM.
 The program logs JSON to standard error. It exits with code 2 when a
 setting is wrong, and lists every wrong setting at once.
 
-> **In progress (M1):** package `relay` moves the station frames to and
-> from the queue, but the program does not use it yet: its listener still
-> answers every request with `503 Service Unavailable` until the PostgreSQL
-> queue backend exists.
+The queue runs in PostgreSQL, on the database of `OCPP_DATABASE_URL`. The
+core creates the queue tables (`queue_message`, `queue_node`) with its
+migrations; the gateway creates none and waits for them. It opens the
+station listener only after its first heartbeat on the queue, so a station
+never connects to a node that cannot reach the core. `OCPP_QUEUE_URL` is
+refused for now: NATS JetStream and Kafka come later.
+
+On SIGINT or SIGTERM the gateway takes no new station, closes every socket
+with `1001 Going Away`, tells the core with Closed, and exits within 10
+seconds (ADR 0030 section 8 of `evcorehq/ocpp`).
+
+While the core is away, every socket stays open: the frames of a station
+wait in the queue, or in memory while the queue itself is down, and go out
+in order when it is back. A socket closes with `1011` only past 30 seconds,
+16 frames or 2 MiB (ADR 0030 section 2).
 
 ## Packages
 
@@ -105,12 +116,13 @@ modules:
 | `github.com/evcorehq/ocppj-ws` | Serves the station WebSockets (transport only) |
 | `github.com/evcorehq/ocppapi` | The gateway contract messages |
 | `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
+| `github.com/jackc/pgx/v5` | The program only: the PostgreSQL driver behind `database/sql` (ADR 0020 of `evcorehq/ocpp`) |
 | `github.com/evcorehq/testkit` | Tests only: a PostgreSQL 19 database per integration test, through testcontainers-go (ADR 0029 of `evcorehq/ocpp`) |
 
 The tests also use `github.com/coder/websocket`, the library under
 `ocppj-ws`, as the client side of a station socket. gRPC comes in
-through `ocppapi`. The PostgreSQL backend uses `database/sql` only;
-the program opens it with the pgx driver.
+through `ocppapi`. The PostgreSQL backend uses `database/sql` only, so
+any driver can run it; the program opens it with pgx.
 
 ## Documentation
 

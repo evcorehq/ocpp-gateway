@@ -7,6 +7,7 @@ require (
 	github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122
 	github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
+	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -32,7 +33,6 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.13.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
