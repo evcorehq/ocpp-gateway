@@ -9,9 +9,10 @@
 //
 // The two programs always run apart and talk through a queue, keyed by the
 // station identity. Every message on the queue is one message of the gateway
-// contract: Connect, ConnectResult, Frame, Send, Closed and Close. [Queue] is
-// that port. PostgreSQL carries the queue by default; NATS JetStream or Kafka
-// take over when [Settings.QueueURL] is set.
+// contract: Connect, ConnectResult, Frame, Send, Closed and Close. Package
+// queue is that port, shared by the gateway and the core; queue/memory is its
+// in-memory backend. PostgreSQL carries the queue by default; NATS JetStream
+// or Kafka take over when [Settings.QueueURL] is set.
 //
 // # Settings
 //
@@ -34,5 +35,5 @@
 // # Status
 //
 // This is the M0 skeleton. The WebSocket transport (ocppj-ws), the gateway
-// contract messages (ocppapi) and the queue backends arrive in M1.
+// contract messages (ocppapi) and the PostgreSQL queue backend arrive in M1.
 package ocppgateway
