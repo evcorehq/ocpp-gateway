@@ -26,7 +26,8 @@ with the section names of Conventional Changelog. The project follows
   end and a `Gateway` end, order per station in both directions, one
   consumer per station at a time, at least once with a sequence number per
   message, `Core.LockStation` for the Command API, node heartbeats with a
-  boot id, and `Gateway.Backlog`. It replaces the M0 `ocppgateway.Queue`.
+  boot id, and `Gateway.Backlog`. It replaces the M0 `ocppgateway.Queue`
+  and `ocppgateway.Message`, which are removed. No release had them.
 - Add package `queue/memory`, an in-memory backend, and package
   `queue/queuetest`, the checks every backend must pass.
 - Add a Dockerfile for a static image on distroless.
