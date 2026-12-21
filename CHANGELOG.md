@@ -26,6 +26,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- Add bats tests of the release scripts (`scripts/*.bats`, from the shared
+  template), the `make test-scripts` target and the CI job "Script tests",
+  which the required checks now include.
 - Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
   file has one level (unit, functional, integration or end-to-end) set by its
   name and build constraint. CI runs every level once under `-race`, holds
