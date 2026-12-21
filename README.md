@@ -81,8 +81,16 @@ setting is wrong, and lists every wrong setting at once.
 
 > **M0 skeleton:** the station listener answers every request with
 > `503 Service Unavailable`. The WebSocket transport (`ocppj-ws`), the
-> gateway contract (`ocppapi`) and the queue backends come in M1. Until
-> then the queue port is a local interface, `ocppgateway.Queue`.
+> gateway contract (`ocppapi`) and the PostgreSQL queue backend come in M1.
+
+## Packages
+
+| Package | What it holds |
+| --- | --- |
+| `ocppgateway` | The gateway settings |
+| `queue` | The queue port that carries the gateway contract, shared by the gateway and the core: order per station, one consumer per station at a time, at least once, a sequence per message, the station lock of the Command API, node heartbeats with a boot id, and the backlog of a station (ADR 0030 of `evcorehq/ocpp`) |
+| `queue/memory` | The in-memory backend, for tests and for programs that run both ends in one process |
+| `queue/queuetest` | The checks every queue backend must pass |
 
 ## Dependencies
 

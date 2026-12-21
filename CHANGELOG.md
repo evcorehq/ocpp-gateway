@@ -19,9 +19,17 @@ with the section names of Conventional Changelog. The project follows
   variables, with every problem reported at once.
 - Add `Settings.TLSConfig`: TLS 1.2 or later, and station client
   certificates checked against the station CA bundle.
-- Add the `Queue` port and its `Message`: the gateway contract on a queue,
-  keyed by station identity. A queue is bound to one gateway node, named by
-  the new `OCPP_GATEWAY_ID` setting (default: the host name).
+- Add the `OCPP_GATEWAY_ID` setting: the name of this gateway node on the
+  queue (default: the host name).
+- Add package `queue`, the port that carries the gateway contract between
+  the gateway and the core, as ADR 0030 of `evcorehq/ocpp` sets it: a `Core`
+  end and a `Gateway` end, order per station in both directions, one
+  consumer per station at a time, at least once with a sequence number per
+  message, `Core.LockStation` for the Command API, node heartbeats with a
+  boot id, and `Gateway.Backlog`. It replaces the M0 `ocppgateway.Queue`
+  and `ocppgateway.Message`, which are removed. No release had them.
+- Add package `queue/memory`, an in-memory backend, and package
+  `queue/queuetest`, the checks every backend must pass.
 - Add a Dockerfile for a static image on distroless.
 
 ### Build System
