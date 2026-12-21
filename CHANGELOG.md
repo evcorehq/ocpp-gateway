@@ -12,9 +12,14 @@ with the section names of Conventional Changelog. The project follows
 
 - Add the `ocpp-gateway` program: it reads the gateway settings, serves the
   station listener (plain or TLS) and stops cleanly on SIGINT or SIGTERM.
-  In M0 the listener answers 503 to every request. Stations connect on
+  Stations connect on
   `:9000` by default, so the gateway and the core API (`:8080`) can run on
   one host.
+- The program now relays the stations on the PostgreSQL queue. It waits
+  for the queue tables, which the core creates, and opens the station
+  listener only after its first heartbeat. On stop it closes every socket
+  with 1001 and publishes Closed, within 10 seconds. It refuses
+  `OCPP_QUEUE_URL` until the NATS and Kafka backends exist.
 - Add `LoadSettings` and `Settings`: the gateway settings from environment
   variables, with every problem reported at once.
 - Add `Settings.TLSConfig`: TLS 1.2 or later, and station client

@@ -82,6 +82,7 @@ linters:
           files:
             - $all
             - "!$test"
+            - "!**/cmd/ocpp-gateway/*.go"
           allow:
             - $gostd
             - github.com/evcorehq/ocpp-gateway
@@ -97,8 +98,20 @@ linters:
             - google.golang.org/protobuf
             # Each one joins the list in the commit that first imports it:
             # - github.com/evcorehq/ocppsecurity: from M2.
-            # - a PostgreSQL, NATS or Kafka client, each only inside its
-            #   own queue adapter package.
+            # - a NATS or Kafka client, each only inside its own queue
+            #   adapter package.
+        program:
+          # Proposal: the program opens the database of the PostgreSQL
+          # queue with the pgx driver, behind database/sql (ADR 0020 of
+          # evcorehq/ocpp). The queue adapter itself uses database/sql
+          # only, so any driver can run it.
+          files:
+            - "**/cmd/ocpp-gateway/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/evcorehq/ocpp-gateway
+            - github.com/jackc/pgx/v5
         tests:
           # Tests may also use the WebSocket library of ocppj-ws as the
           # client side of a station socket. It sends plain text frames;

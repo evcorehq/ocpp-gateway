@@ -732,8 +732,10 @@ func TestRecovery_connectWhileCoreAwayRefuses(t *testing.T) {
 // reaches the station on the same socket.
 //
 // This is the gateway half of M1 done-when 2, at the functional level.
-// The integration test of the same name, with the real core stopped and
-// started on the PostgreSQL queue, comes with the gateway program.
+// relay_integration_test.go runs the same case under the same name on the
+// PostgreSQL queue, where the core's database session ends as in a crash.
+// The conformance rig (evcorehq/ocpp-conformance) runs it with the real
+// core, by restarting the core service under a connected station.
 func TestRecovery_coreRestartKeepsSocket(t *testing.T) {
 	t.Parallel()
 
