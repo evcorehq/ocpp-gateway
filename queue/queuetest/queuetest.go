@@ -56,6 +56,8 @@ const (
 	bootTwo   = "boot-2"
 	stationID = "CP-1"
 	frame     = "frame"
+
+	unlockFailed = "unlock: %v"
 )
 
 // Backend is one fresh, empty queue, opened at its ends.
@@ -82,6 +84,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{name: "ReleaseRedelivers", check: checkReleaseRedelivers},
 		{name: "LockStation", check: checkLockStation},
 		{name: "LockWaitsForDelivery", check: checkLockWaitsForDelivery},
+		{name: "LockAroundSend", check: checkLockAroundSend},
 		{name: "InvalidMessage", check: checkInvalidMessage},
 		{name: "SettleOnce", check: checkSettleOnce},
 		{name: "FailedAckRedelivers", check: checkFailedAckRedelivers},
@@ -287,8 +290,8 @@ func (d *drainer) end(key, body string) bool {
 	return d.left == none
 }
 
-// checkOrderAcrossNodes: a station's socket closes on one node and opens on
-// another. The core gets the Closed first, and the Connect only after it.
+// checkOrderAcrossNodes: two nodes publish for one station, one after the
+// other. The core gets them in publish order, one at a time.
 func checkOrderAcrossNodes(t *testing.T, backend Backend) {
 	t.Helper()
 
@@ -359,7 +362,7 @@ func checkLockStation(t *testing.T, backend Backend) {
 
 	err := unlock(t.Context())
 	if err != nil {
-		t.Fatalf("unlock: %v", err)
+		t.Fatalf(unlockFailed, err)
 	}
 
 	ack(t, receive(t, core))
@@ -397,8 +400,37 @@ func checkLockWaitsForDelivery(t *testing.T, backend Backend) {
 
 	err = unlock(t.Context())
 	if err != nil {
-		t.Fatalf("unlock: %v", err)
+		t.Fatalf(unlockFailed, err)
 	}
+}
+
+// checkLockAroundSend shows how the Command API uses the lock: it holds it
+// only while it publishes the CALL, and the station's answer reaches the
+// core once it unlocked.
+func checkLockAroundSend(t *testing.T, backend Backend) {
+	t.Helper()
+
+	core := backend.Core(t)
+	gateway := backend.Gateway(t, nodeA)
+
+	unlock := lockStation(t, core, stationID)
+	publish(t, core, message(stationID, nodeA, "call"))
+
+	err := unlock(t.Context())
+	if err != nil {
+		t.Fatalf(unlockFailed, err)
+	}
+
+	call := receive(t, gateway)
+	ack(t, call)
+	publish(t, gateway, message(stationID, "", "callresult"))
+
+	answer := receive(t, core)
+	if string(answer.Message().Body) != "callresult" {
+		t.Errorf("got %s, want callresult", answer.Message().Body)
+	}
+
+	ack(t, answer)
 }
 
 func checkInvalidMessage(t *testing.T, backend Backend) {

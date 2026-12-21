@@ -24,9 +24,13 @@
 //
 //   - Order per station. The messages of one station reach the other end in
 //     the order their Publish calls returned. Messages to the core are
-//     ordered per station across all gateway nodes, so the Closed of an old
-//     socket comes before the Connect of a new one. Messages to a gateway
-//     node are ordered per station within that node.
+//     ordered per station across all gateway nodes; messages to a gateway
+//     node are ordered per station within that node. Publish order is not
+//     socket order: a station that reconnects through another node can
+//     publish its new Connect before the old node notices the drop and
+//     publishes Closed. The core tells the sockets apart by connection id
+//     and drops a message of a socket that is no longer the station's
+//     (ADR 0030 section 4).
 //   - One consumer per station at a time. A message of a station is not
 //     delivered while an earlier message of the same station, to the same
 //     end, is in flight, or while [Core.LockStation] holds the station. So
@@ -120,10 +124,14 @@ type Core interface {
 
 	// LockStation waits until no message of the station is in flight at
 	// the core end, and keeps the station's messages from being delivered
-	// until unlock is called. The Command API holds it while it sends a
-	// CALL, so the CALL never overtakes a CALLRESULT (ADR 0030 section 7).
-	// Never call it for a station whose Delivery the caller holds: it
-	// would wait for itself.
+	// until unlock is called. The Command API holds it only around
+	// publishing its CALL as a Send, so the CALL never overtakes a
+	// CALLRESULT the core is still working on (ADR 0030 section 7). It
+	// unlocks right after Publish returns, before it waits for the
+	// station's answer: the answer is a message of the same station, and
+	// it is not delivered while the lock is held. Never call LockStation
+	// for a station whose Delivery the caller holds: it would wait for
+	// itself.
 	LockStation(
 		ctx context.Context,
 		stationID string,
@@ -198,7 +206,10 @@ type Backlog struct {
 
 // StationKey returns the key that the queue orders and locks a station by:
 // its identity in lower case, so that the identity is compared without
-// regard to case. Every backend uses it.
+// regard to case. Every backend uses this key as stored data and never
+// lowers the identity itself, for example with SQL lower(), whose result
+// outside ASCII depends on the database collation. So the queue and the
+// core's station registry (ADR 0027) agree on every identity.
 func StationKey(stationID string) string {
 	return strings.ToLower(stationID)
 }
