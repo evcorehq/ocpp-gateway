@@ -108,6 +108,7 @@ linters:
           allow:
             - $gostd
             - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/testkit
             - github.com/evcorehq/ocppj-ws
             - github.com/evcorehq/ocppapi
             - google.golang.org/protobuf
