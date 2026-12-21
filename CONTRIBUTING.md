@@ -41,13 +41,16 @@ When you change how the code follows an OCPP rule, include:
 - Follow the constructor and validation pattern: `New*` returns
   `(T, error)`.
 
-### PostgreSQL tests
+### Tests
 
-Tests that need a database carry the `postgres` build tag and read
-`OCPP_DATABASE_URL`. `make test` leaves them out; `make test-postgres` runs
-them.
-CI runs them against PostgreSQL 19 when the repository turns the
-"PostgreSQL 19 tests" job on in `.github/workflows/ci.yml`.
+Follow [docs/testing.md](docs/testing.md). A change adds the tests that
+its section 3 asks for, in the same pull request, in a file of the right
+level. Run `make check` before you push; `make test-fuzz` and
+`make test-bench` when you touch a parser or a named hot path.
+
+Integration tests (`*_integration_test.go`) run on PostgreSQL 19, which
+`github.com/evcorehq/testkit/testdb` starts with Testcontainers, so they
+need Docker and no database of your own.
 
 ## API changes
 
@@ -91,7 +94,7 @@ tag is signed and annotated.
 2. Run `make release-check` on `main` and check the suggested version.
 3. Run `scripts/release.sh vX.Y.Z` on an up-to-date `main`. The script checks
    the tree, finds the `CHANGELOG.md` section of the version, runs
-   `make test-all`, creates the signed tag, pushes it and publishes the
+   `make check`, creates the signed tag, pushes it and publishes the
    GitHub release with that section as notes.
 
 The Release workflow checks that a pushed `v*` tag is annotated and that

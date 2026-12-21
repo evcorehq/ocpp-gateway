@@ -83,8 +83,8 @@ if ! bash scripts/release-notes.sh "${tag}" >"${tmp_notes}"; then
   exit 1
 fi
 
-echo "running quality gates (make test-all)..." >&2
-make test-all
+echo "running quality gates (make check)..." >&2
+make check
 
 echo "creating signed tag '${tag}'..." >&2
 git tag -s "${tag}" -m "${tag_message}"

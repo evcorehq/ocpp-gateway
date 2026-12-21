@@ -71,9 +71,12 @@ reading the spec.
   [gofumpt](https://github.com/mvdan/gofumpt),
   [golines](https://github.com/segmentio/golines) and
   [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`).
-- For `make test-postgres`: a PostgreSQL 19 server at `OCPP_DATABASE_URL`.
+- For `make test-integration` and `make test-coverage`: Docker. The
+  integration tests start PostgreSQL 19 with Testcontainers
+  (docs/testing.md section 5).
 
-`make api-diff` and `make release-check` download their tools with `go run`.
+`make api-diff`, `make release-check`, `make test-coverage` and
+`make lint-levels` download their tools with `go run`.
 
 ## Commands
 
@@ -82,13 +85,19 @@ The `Makefile` is the same in every Go repository of the engine.
 | Command | What it does |
 | --- | --- |
 | `make build` | Compile every package, and every command under `./cmd` into `bin/` |
-| `make test` | Unit tests with the race detector and coverage (target: 100%) |
+| `make test` | Coverage run of every level, then the fuzzers |
+| `make check` | Lint, unit, functional and integration tests, and build: what CI checks |
+| `make test-unit` | Unit tests only (`*_test.go`, `-tags=unit`) |
+| `make test-functional` | Functional tests only (`*_functional_test.go`, `-tags=functional`) |
+| `make test-integration` | Integration tests only (`*_integration_test.go`, `-tags=integration`), on PostgreSQL 19 in Docker |
+| `make test-race` | Every level with the race detector |
+| `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
+| `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
 | `make test-example` | The `Example` functions |
-| `make test-postgres` | All tests with the `postgres` build tag, against `OCPP_DATABASE_URL` |
-| `make test-fuzz` | Fuzzers in `./tests_fuzz` (build tag `fuzz`), if any |
-| `make test-bench` | Benchmarks in `./tests_benchmark` (build tag `bench`), if any |
-| `make test-all` | Lint and every test suite, as before a release |
-| `make lint` | golangci-lint and go vet with every build tag; go vet also with `GOARCH=386`. It fails on any finding |
+| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default 5s) |
+| `make test-bench` | Benchmarks, saved to `reports/bench.txt` |
+| `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
+| `make lint-levels` | The test-levels check alone (docs/testing.md section 4) |
 | `make lint-md` | markdownlint on every Markdown file. It fails on any finding |
 | `make format` | Format the code |
 | `make api-diff` | Exported API changes compared with `origin/main` |
@@ -96,6 +105,9 @@ The `Makefile` is the same in every Go repository of the engine.
 
 ## Rules
 
+- **Tests follow [docs/testing.md](docs/testing.md).** Each test file has
+  one level, set by its name and build constraint; a change adds the tests
+  its section 3 asks for.
 - **Spec first.** Every OCPP rule cites its section, table, requirement id
   or errata item. When the code and the spec differ, the spec wins. The spec
   source is the repository `aasanchez/ocpp.md` (`OCPP16.md`, `OCPP201.md`,
