@@ -1,0 +1,65 @@
+// Package relay joins the station WebSockets to the core. It is the working
+// part of the gateway program.
+//
+// A [Relay] serves the station connections with ocppj-ws and moves every
+// text frame between the socket and the [ocppgateway.Queue], unread. It
+// speaks the gateway contract of ocppapi: it publishes Connect, Frame and
+// Closed, and it applies the ConnectResult, Send and Close that the core
+// publishes. It never parses an OCPP message and never decides whether a
+// station may connect.
+//
+// # Connections
+//
+// For each WebSocket upgrade the relay gives the socket a new connection id
+// and publishes Connect with the facts of the HTTP request. It holds the
+// upgrade until the core answers with ConnectResult:
+//
+//   - Accepted with a subprotocol: the relay completes the upgrade with that
+//     subprotocol and starts to move frames.
+//   - Accepted with no subprotocol: the station offered none that the core
+//     agrees to. ocppj-ws completes the upgrade without the header and closes
+//     the socket at once with 1002 (OCPP-J 1.6 section 3.2), and the relay
+//     publishes Closed.
+//   - Refused: the relay refuses the upgrade with the HTTP status the core
+//     names, for example 404 for an unknown station (OCPP-J 1.6 section 3.2).
+//   - No answer within [Options.ConnectTimeout]: the relay refuses the
+//     upgrade with 503 Service Unavailable, publishes Closed, and the
+//     station tries again later.
+//
+// A connection id is never reused. The relay drops a message from the core
+// whose connection id names a socket that is already closed.
+//
+// Every message to the core carries the station id, the connection id,
+// the gateway node and the agreed subprotocol, so a core without a record
+// of the station rebuilds the link from any message (ADR 0030 section 4).
+// A Frame also carries the time the relay read it.
+//
+// # Recovery
+//
+// The relay keeps a station's socket open while the core is away (ADR 0030
+// sections 2 and 3). The frames wait in the queue, and the core takes them
+// in order when it is back. While the queue itself is down, they wait in
+// memory and go out in order when it works again. The socket closes with
+// 1011 "core unavailable", and the station goes offline as the spec allows,
+// when the frames of the station that no core has taken reach one of these
+// limits:
+//
+//   - the oldest is 30 seconds old: the station's own CALL has timed out;
+//   - 16 frames wait: a station has one CALL in flight;
+//   - 2 MiB wait: two frames of the largest size.
+//
+// [Relay.Run] beats for the node every 10 seconds with a boot id that is
+// new for each process (ADR 0030 section 5). When no beat has reached the
+// queue for 20 seconds, the relay closes every socket with 1011 and the
+// stations connect again. The core closes the node's links at 30 seconds,
+// so the sockets are gone first and no frame of a closed link follows.
+//
+// The queue may deliver a message of the core twice. The relay writes it
+// to the socket once: it checks the sequence of each delivery.
+//
+// # Stopping
+//
+// [Relay.Drain] stops the relay: it refuses every new upgrade with 503,
+// closes each open socket with 1001 Going Away (RFC 6455 section 7.4.1),
+// publishes Closed for each, and waits until every connection has ended.
+package relay

@@ -35,6 +35,23 @@ with the section names of Conventional Changelog. The project follows
   (`postgres.Migrations`, source name `queue`). One consumer per station
   through transaction advisory locks; Receive polls every 100 ms.
 - Add a Dockerfile for a static image on distroless.
+- Add package `relay`, the station side of the gateway contract. For each
+  WebSocket upgrade it gives the socket a new connection id (a UUID version
+  7), publishes Connect with the handshake facts and waits up to 10 seconds
+  for ConnectResult; then it completes the upgrade, refuses it with the
+  status of the core, or refuses it with 503. It moves each text frame to
+  the core (Frame) and back (Send) unread, closes a socket on Close,
+  publishes Closed with the close code, and drains on stop with 1001
+  Going Away (ADR 0030 in evcorehq/ocpp).
+- The relay keeps a station's socket while the core is away, and holds its
+  frames in memory, in order, while the queue is down. It closes the socket
+  with 1011 "core unavailable" when the station's waiting frames reach
+  30 seconds, 16 frames or 2 MiB. It beats for the node every 10 seconds
+  with a new boot id per process, and closes every socket after 20 seconds
+  without a beat, before the core closes their links at 30. It writes a
+  Send that the queue delivers twice only once. Every message to the core
+  carries the gateway node and the agreed subprotocol, and a Frame its
+  receive time (ADR 0030 sections 2 to 7).
 
 ### Build System
 

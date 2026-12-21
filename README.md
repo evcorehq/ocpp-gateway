@@ -79,9 +79,10 @@ SIGINT or SIGTERM.
 The program logs JSON to standard error. It exits with code 2 when a
 setting is wrong, and lists every wrong setting at once.
 
-> **M0 skeleton:** the station listener answers every request with
-> `503 Service Unavailable`. The WebSocket transport (`ocppj-ws`), the
-> gateway contract (`ocppapi`) come in M1.
+> **In progress (M1):** package `relay` moves the station frames to and
+> from the queue, but the program does not use it yet: its listener still
+> answers every request with `503 Service Unavailable` until the PostgreSQL
+> queue backend exists.
 
 ## Packages
 
@@ -92,6 +93,7 @@ setting is wrong, and lists every wrong setting at once.
 | `queue/memory` | The in-memory backend, for tests and for programs that run both ends in one process |
 | `queue/postgres` | The PostgreSQL 19 backend, the default: tables `queue_message` and `queue_node`, created by its migrations (source name `queue`) |
 | `queue/queuetest` | The checks every queue backend must pass |
+| `relay` | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, Send and Close, and drains on stop |
 
 ## Dependencies
 
@@ -100,10 +102,14 @@ modules:
 
 | Module | Why |
 | --- | --- |
+| `github.com/evcorehq/ocppj-ws` | Serves the station WebSockets (transport only) |
+| `github.com/evcorehq/ocppapi` | The gateway contract messages |
+| `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
 | `github.com/evcorehq/testkit` | Tests only: a PostgreSQL 19 database per integration test, through testcontainers-go (ADR 0029 of `evcorehq/ocpp`) |
 
-`github.com/coder/websocket` comes in through `ocppj-ws`, and gRPC and
-protobuf through `ocppapi`. The PostgreSQL backend uses `database/sql` only;
+The tests also use `github.com/coder/websocket`, the library under
+`ocppj-ws`, as the client side of a station socket. gRPC comes in
+through `ocppapi`. The PostgreSQL backend uses `database/sql` only;
 the program opens it with the pgx driver.
 
 ## Documentation
