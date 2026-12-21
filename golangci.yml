@@ -82,6 +82,9 @@ linters:
           allow:
             - $gostd
             - github.com/evcorehq/ocpp-gateway
+            # Test only: PostgreSQL 19 for the integration tests, through
+            # Testcontainers (docs/testing.md, ADR 0029 of evcorehq/ocpp).
+            - github.com/evcorehq/testkit
             # The plan ("Repositories and modules") lets the gateway import
             # these pieces. Each one joins the list in the commit that
             # first imports it:

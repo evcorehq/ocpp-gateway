@@ -19,8 +19,8 @@ What belongs here:
   core imports it too (ADR 0030 of evcorehq/ocpp), so it imports nothing but
   the standard library.
 - Queue backends, each in its own sub-package: `queue/memory` for tests and
-  embedding, PostgreSQL by default, NATS JetStream or Kafka by setting. Each
-  backend passes the checks of `queue/queuetest`.
+  embedding, `queue/postgres` by default, NATS JetStream or Kafka by
+  setting. Each backend passes the checks of `queue/queuetest`.
 - Draining: on stop, take no new station and close the sockets a few at a
   time.
 

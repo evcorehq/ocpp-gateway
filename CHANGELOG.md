@@ -30,6 +30,10 @@ with the section names of Conventional Changelog. The project follows
   and `ocppgateway.Message`, which are removed. No release had them.
 - Add package `queue/memory`, an in-memory backend, and package
   `queue/queuetest`, the checks every backend must pass.
+- Add package `queue/postgres`, the PostgreSQL backend: tables
+  `queue_message` and `queue_node`, created by its migrations
+  (`postgres.Migrations`, source name `queue`). One consumer per station
+  through transaction advisory locks; Receive polls every 100 ms.
 - Add a Dockerfile for a static image on distroless.
 
 ### Build System
