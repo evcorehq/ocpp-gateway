@@ -11,8 +11,9 @@
 // station identity. Every message on the queue is one message of the gateway
 // contract: Connect, ConnectResult, Frame, Send, Closed and Close. Package
 // queue is that port, shared by the gateway and the core; queue/memory and
-// queue/postgres are its in-memory and PostgreSQL backends. PostgreSQL carries the queue by default; NATS JetStream
-// or Kafka take over when [Settings.QueueURL] is set.
+// queue/postgres are its in-memory and PostgreSQL backends. PostgreSQL
+// carries the queue by default; NATS JetStream or Kafka take over when
+// [Settings.QueueURL] is set.
 //
 // # Settings
 //

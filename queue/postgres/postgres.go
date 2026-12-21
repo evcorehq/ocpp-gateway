@@ -22,9 +22,18 @@
 //     same row again.
 //   - At least once. Ack deletes the row and commits. Release rolls back.
 //
-// Each Delivery and each LockStation holds one connection of the pool until
-// it ends. Size the pool for the receivers and the Command API calls that
-// run at once.
+// The lock key of a station is hashtext of its key: 32 bits. Two stations
+// can share a lock. That only serializes them, the same as one station; it
+// breaks no rule. So a station that waits while another one is in flight
+// is not a fault.
+//
+// Each Delivery and each LockStation holds one connection of the pool and
+// one open transaction until it ends. Size the pool for the receivers and
+// the Command API calls that run at once. A Delivery stays open while the
+// core works on its message, the Decider wait included, and an open
+// transaction keeps vacuum from removing dead queue_message rows. That is
+// the cost ADR 0030 section 7 accepts for a lock that dies with its
+// consumer; the Decider deadline (ADR 0017) bounds it.
 //
 // # Polling
 //
@@ -61,8 +70,11 @@ const MigrationName = "queue"
 // again.
 const pollInterval = 100 * time.Millisecond
 
-// candidates is how many waiting stations Receive tries in one pass.
+// candidates is how many waiting stations Receive reads in one page.
 const candidates = 32
+
+// firstPage is the offset of the first page of waiting stations.
+const firstPage = 0
 
 // The class ids of the two-key advisory locks, one per kind of lock, so
 // that the keys of the core end, of the gateway end and of Publish never
@@ -204,13 +216,31 @@ func (e *end) Receive(ctx context.Context) (queue.Delivery, error) {
 }
 
 // take tries the stations that have a message for this end, oldest first,
-// and returns the head of the first one it can lock, or nil.
+// and returns the head of the first one it can lock, or nil. It pages past
+// stations that other receivers hold, so a station never waits behind more
+// than candidates stations in flight.
 func (e *end) take(ctx context.Context) (*delivery, error) {
-	keys, err := e.waiting(ctx)
-	if err != nil {
-		return nil, err
-	}
+	offset := firstPage
 
+	for {
+		keys, err := e.waiting(ctx, offset)
+		if err != nil {
+			return nil, err
+		}
+
+		// A short page is the last one: nil, nil means nothing is free.
+		found, err := e.takeFirst(ctx, keys)
+		if err != nil || found != nil || len(keys) < candidates {
+			return found, err
+		}
+
+		offset += candidates
+	}
+}
+
+// takeFirst returns the head of the first station in keys it can lock, or
+// nil.
+func (e *end) takeFirst(ctx context.Context, keys []string) (*delivery, error) {
 	for _, key := range keys {
 		found, err := e.takeHead(ctx, key)
 		if err != nil || found != nil {
@@ -218,20 +248,20 @@ func (e *end) take(ctx context.Context) (*delivery, error) {
 		}
 	}
 
-	return nil, nil //nolint:nilnil // Nil, nil means nothing waits.
+	return nil, nil //nolint:nilnil // Every station is held.
 }
 
-// waiting returns the keys of the stations with a message for this end,
-// the station with the oldest message first.
-func (e *end) waiting(ctx context.Context) ([]string, error) {
+// waiting returns one page of the keys of the stations with a message for
+// this end, the station with the oldest message first.
+func (e *end) waiting(ctx context.Context, offset int) ([]string, error) {
 	query := `SELECT station_key FROM queue_message WHERE to_core
-		GROUP BY station_key ORDER BY min(seq) LIMIT $1`
-	args := []any{candidates}
+		GROUP BY station_key ORDER BY min(seq) LIMIT $1 OFFSET $2`
+	args := []any{candidates, offset}
 
 	if e.node != coreEnd {
 		query = `SELECT station_key FROM queue_message
-			WHERE NOT to_core AND node = $2
-			GROUP BY station_key ORDER BY min(seq) LIMIT $1`
+			WHERE NOT to_core AND node = $3
+			GROUP BY station_key ORDER BY min(seq) LIMIT $1 OFFSET $2`
 
 		args = append(args, e.node)
 	}

@@ -41,6 +41,9 @@ const (
 	stations = 4
 	// receivers is how many receivers drain the queue in the order check.
 	receivers = 4
+	// busyStations is how many stations the starvation check holds in
+	// flight: more than a backend reads in one batch (32 for PostgreSQL).
+	busyStations = 40
 	// staleAge is an age no fresh beat reaches.
 	staleAge = time.Hour
 	// odd tells apart the messages whose identity is in lower case.
@@ -81,6 +84,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{name: "CoreToGatewayNode", check: checkCoreToGatewayNode},
 		{name: "OrderPerStation", check: checkOrderPerStation},
 		{name: "OrderAcrossNodes", check: checkOrderAcrossNodes},
+		{name: "NoStarvation", check: checkNoStarvation},
 		{name: "ReleaseRedelivers", check: checkReleaseRedelivers},
 		{name: "LockStation", check: checkLockStation},
 		{name: "LockWaitsForDelivery", check: checkLockWaitsForDelivery},
@@ -311,6 +315,38 @@ func checkOrderAcrossNodes(t *testing.T, backend Backend) {
 			"got nodes %s then %s, want %s then %s",
 			first.Message().Node, second.Message().Node, nodeA, nodeB,
 		)
+	}
+}
+
+// checkNoStarvation: many stations are in flight at once, for example each
+// waiting on the Decider. A message of one more station is still
+// delivered.
+func checkNoStarvation(t *testing.T, backend Backend) {
+	t.Helper()
+
+	gateway := backend.Gateway(t, nodeA)
+	core := backend.Core(t)
+	held := make([]queue.Delivery, none, busyStations)
+
+	for station := range busyStations {
+		publish(t, gateway, message("busy-"+strconv.Itoa(station), "", frame))
+	}
+
+	for range busyStations {
+		held = append(held, receive(t, core))
+	}
+
+	publish(t, gateway, message(stationID, "", "late"))
+
+	late := receive(t, core)
+	if string(late.Message().Body) != "late" {
+		t.Errorf("got %s, want late", late.Message().Body)
+	}
+
+	ack(t, late)
+
+	for _, delivery := range held {
+		ack(t, delivery)
 	}
 }
 
