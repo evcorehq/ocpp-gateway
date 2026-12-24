@@ -16,8 +16,8 @@ import (
 // their template database with the queue's migrations.
 func TestMain(m *testing.M) { os.Exit(testdb.Run(m, up)) }
 
-// up applies the queue's migrations in order, as the migration runner of
-// evcorehq/ocpp does on start. fs.ReadDir returns the files sorted by name,
+// up applies the queue's migrations in order, as the core
+// (evcorehq/ocpp) does on start. fs.ReadDir returns the files sorted by name,
 // which is version order.
 func up(ctx context.Context, database *sql.DB) error {
 	files, err := fs.ReadDir(postgres.Migrations(), ".")

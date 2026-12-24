@@ -102,7 +102,7 @@ in order when it is back. A socket closes with `1011` only past 30 seconds,
 | `ocppgateway` | The gateway settings |
 | `queue` | The queue port that carries the gateway contract, shared by the gateway and the core: order per station, one consumer per station at a time, at least once, a sequence per message, the station lock of the Command API, node heartbeats with a boot id, and the backlog of a station (ADR 0030 of `evcorehq/ocpp`) |
 | `queue/memory` | The in-memory backend, for tests and for programs that run both ends in one process |
-| `queue/postgres` | The PostgreSQL 19 backend, the default: tables `queue_message` and `queue_node`, created by its migrations (source name `queue`) |
+| `queue/postgres` | The PostgreSQL 19 backend, the default: tables `queue_message` and `queue_node`, created by its migrations, which the core runs with golang-migrate (version table `migration_queue`) |
 | `queue/queuetest` | The checks every queue backend must pass |
 | `relay` | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, Send and Close, and drains on stop |
 

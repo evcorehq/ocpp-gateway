@@ -3,9 +3,9 @@
 //
 // It keeps the rules of package queue with two tables of the shared data
 // model (ADR 0027): queue_message and queue_node. The migrations that create
-// them are [Migrations], for the migration runner of evcorehq/ocpp:
-//
-//	migrate.Source{FS: postgres.Migrations(), Name: postgres.MigrationName}
+// them are [Migrations]. The core runs them on start with golang-migrate
+// (ADR 0031 of evcorehq/ocpp); any tool that reads files named
+// NNNN_name.up.sql can run them too.
 //
 // # How it keeps the rules
 //
@@ -62,8 +62,8 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue"
 )
 
-// MigrationName identifies the queue's migrations in the record table of
-// the migration runner.
+// MigrationName identifies the queue's migrations: the core keeps their
+// version in the table migration_queue.
 const MigrationName = "queue"
 
 // pollInterval is how long Receive and LockStation wait before they look
@@ -104,7 +104,7 @@ const (
 	ackFailed     = "postgres ack: %w"
 )
 
-//go:embed migrations/*.up.sql
+//go:embed migrations/*.sql
 var migrations embed.FS
 
 // Migrations returns the migration files that create the queue's tables,
