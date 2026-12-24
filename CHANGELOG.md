@@ -37,8 +37,8 @@ with the section names of Conventional Changelog. The project follows
   `queue/queuetest`, the checks every backend must pass.
 - Add package `queue/postgres`, the PostgreSQL backend: tables
   `queue_message` and `queue_node`, created by its migrations
-  (`postgres.Migrations`, source name `queue`). One consumer per station
-  through transaction advisory locks; Receive polls every 100 ms.
+  (`postgres.Migrations`, version table `migration_queue`). One consumer per
+  station through transaction advisory locks; Receive polls every 100 ms.
 - Add a Dockerfile for a static image on distroless.
 - Add package `relay`, the station side of the gateway contract. For each
   WebSocket upgrade it gives the socket a new connection id (a UUID version
