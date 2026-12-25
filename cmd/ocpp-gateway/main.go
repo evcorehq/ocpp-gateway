@@ -230,7 +230,8 @@ func serve(
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 
-	logger.Info("gateway listening", "address", listener.Addr().String())
+	logger.Info("gateway listening",
+		"address", listener.Addr().String(), "tls", tlsConfig != nil)
 
 	return runServer(ctx, server, stations, listener, ready)
 }
@@ -255,7 +256,8 @@ func runRelay(ctx context.Context, stations *relay.Relay) func() {
 	}
 }
 
-// listen opens the station listener on address, with TLS.
+// listen opens the station listener on address, with TLS when tlsConfig
+// is not nil.
 func listen(
 	ctx context.Context, address string, tlsConfig *tls.Config,
 ) (net.Listener, error) {
@@ -266,7 +268,11 @@ func listen(
 		return nil, fmt.Errorf("listen for stations: %w", err)
 	}
 
-	return tls.NewListener(listener, tlsConfig), nil
+	if tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
+	}
+
+	return listener, nil
 }
 
 // runServer serves the stations on listener until ctx ends or the server

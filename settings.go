@@ -65,16 +65,16 @@ type Settings struct {
 	StationListenAddress string
 
 	// TLSCertFile and TLSKeyFile name the PEM certificate chain and private
-	// key of the gateway. Both are required: the gateway serves wss only, so
-	// a station uses security profile 2 or 3. Each file can hold more than
-	// one: an RSA and an ECDSA certificate serve every station (OCPP 1.6
+	// key of the gateway. Both set turns on wss, for security profiles 2
+	// and 3. Both empty means plain ws. Each file can hold more than one:
+	// an RSA and an ECDSA certificate serve every station (OCPP 1.6
 	// Security Whitepaper, A00.FR.317).
 	TLSCertFile string
 	TLSKeyFile  string
 
 	// StationCAFile names a PEM bundle of trusted CA certificates for
 	// station client certificates (security profile 3). It may hold more
-	// than one CA.
+	// than one CA. It needs TLSCertFile and TLSKeyFile.
 	StationCAFile string
 
 	// LogLevel is the lowest level the gateway logs.
@@ -110,17 +110,15 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 		LogLevel:             load.logLevel(),
 	}
 
-	for _, name := range []string{
-		EnvDatabaseURL, EnvTLSCertFile, EnvTLSKeyFile,
-	} {
-		if load.value(name) == "" {
-			load.failf(name, "is required")
-		}
+	if load.value(EnvDatabaseURL) == "" {
+		load.failf(EnvDatabaseURL, "is required")
 	}
 
 	if settings.StationListenAddress == "" {
 		settings.StationListenAddress = defaultStationListenAddress
 	}
+
+	load.checkTLS(settings)
 
 	return settings, errors.Join(load.errs...)
 }
@@ -201,8 +199,29 @@ func (l *loader) logLevel() slog.Level {
 	return level
 }
 
+// checkTLS records the problems of the TLS file settings.
+func (l *loader) checkTLS(settings Settings) {
+	if (settings.TLSCertFile == "") != (settings.TLSKeyFile == "") {
+		l.failf(EnvTLSCertFile, "must be set together with %s", EnvTLSKeyFile)
+	}
+
+	if settings.StationCAFile != "" && settings.TLSCertFile == "" {
+		l.failf(
+			EnvStationCAFile,
+			"needs %s and %s",
+			EnvTLSCertFile,
+			EnvTLSKeyFile,
+		)
+	}
+}
+
+// TLSEnabled reports whether the gateway serves wss.
+func (s Settings) TLSEnabled() bool {
+	return s.TLSCertFile != "" && s.TLSKeyFile != ""
+}
+
 // TLSConfig reads the certificate files and returns the TLS configuration
-// of the station listener.
+// of the station listener. It returns nil and no error when TLS is off.
 //
 // [ocppsecurity.ServerConfig] sets the versions, the cipher suites and the
 // rules for the certificates: TLS 1.2 or above (OCPP 1.6 Security Whitepaper,
@@ -211,6 +230,10 @@ func (l *loader) logLevel() slog.Level {
 // station sends one. The gateway does not demand it: the core decides, with
 // the security profile of the station, whether the connection may stay.
 func (s Settings) TLSConfig() (*tls.Config, error) {
+	if !s.TLSEnabled() {
+		return nil, nil //nolint:nilnil // No config and no error: TLS is off.
+	}
+
 	certificates, certErr := os.ReadFile(s.TLSCertFile)
 	keys, keyErr := os.ReadFile(s.TLSKeyFile)
 
