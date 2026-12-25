@@ -73,6 +73,8 @@ func TestLoadSettings_Defaults(t *testing.T) {
 
 	got, err := ocppgateway.LoadSettings(env(map[string]string{
 		ocppgateway.EnvDatabaseURL: testDatabaseURL,
+		ocppgateway.EnvTLSCertFile: testCertFile,
+		ocppgateway.EnvTLSKeyFile:  testKeyFile,
 	}))
 	if err != nil {
 		t.Fatalf("LoadSettings: %v", err)
@@ -83,17 +85,13 @@ func TestLoadSettings_Defaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := tlsSettings("", "", "")
+	want := tlsSettings(testCertFile, testKeyFile, "")
 	want.DatabaseURL = mustParse(t, testDatabaseURL)
 	want.GatewayID = host
 	want.StationListenAddress = ":9000"
 
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadSettings = %+v, want %+v", got, want)
-	}
-
-	if got.TLSEnabled() {
-		t.Error("TLSEnabled = true, want false")
 	}
 }
 
@@ -129,10 +127,6 @@ func TestLoadSettings_AllSet(t *testing.T) {
 
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadSettings = %+v, want %+v", got, want)
-	}
-
-	if !got.TLSEnabled() {
-		t.Error("TLSEnabled = false, want true")
 	}
 }
 
@@ -189,8 +183,10 @@ func TestLoadSettings_InvalidURL(t *testing.T) {
 func TestLoadSettings_InvalidOther(t *testing.T) {
 	t.Parallel()
 
-	const tlsPair = "OCPP_TLS_CERT_FILE: must be set together with " +
-		"OCPP_TLS_KEY_FILE"
+	const (
+		noCertificate = "OCPP_TLS_CERT_FILE: is required"
+		noKey         = "OCPP_TLS_KEY_FILE: is required"
+	)
 
 	checkInvalid(t, []invalidCase{
 		{
@@ -199,7 +195,7 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 				ocppgateway.EnvDatabaseURL: testDatabaseURL,
 				ocppgateway.EnvTLSCertFile: testCertFile,
 			},
-			want: []string{tlsPair},
+			want: []string{noKey},
 		},
 		{
 			name: "key without certificate",
@@ -207,18 +203,14 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 				ocppgateway.EnvDatabaseURL: testDatabaseURL,
 				ocppgateway.EnvTLSKeyFile:  testKeyFile,
 			},
-			want: []string{tlsPair},
+			want: []string{noCertificate},
 		},
 		{
-			name: "station CA without TLS",
+			name: "no certificate and no key",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL:   testDatabaseURL,
-				ocppgateway.EnvStationCAFile: testCertFile,
+				ocppgateway.EnvDatabaseURL: testDatabaseURL,
 			},
-			want: []string{
-				"OCPP_STATION_CA_FILE: needs OCPP_TLS_CERT_FILE and " +
-					"OCPP_TLS_KEY_FILE",
-			},
+			want: []string{noCertificate, noKey},
 		},
 		{
 			name: "log level",
@@ -275,15 +267,6 @@ func checkInvalidError(t *testing.T, err error, want []string) {
 
 	if strings.Contains(err.Error(), "secret") {
 		t.Errorf("error %q shows the password", err)
-	}
-}
-
-func TestSettings_TLSConfig_Off(t *testing.T) {
-	t.Parallel()
-
-	config, err := tlsSettings("", "", "").TLSConfig()
-	if config != nil || err != nil {
-		t.Fatalf("TLSConfig = %v, %v; want nil, nil", config, err)
 	}
 }
 
@@ -344,6 +327,11 @@ func TestSettings_TLSConfig_Errors(t *testing.T) {
 		settings ocppgateway.Settings
 		want     string
 	}{
+		{
+			name:     "no files",
+			settings: tlsSettings("", "", ""),
+			want:     certificateFailed,
+		},
 		{
 			name:     "certificate file missing",
 			settings: tlsSettings(missing, testKeyFile, ""),

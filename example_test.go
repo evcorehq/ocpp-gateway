@@ -11,8 +11,10 @@ import (
 // A program usually passes os.Getenv. This example passes a fixed map.
 func ExampleLoadSettings() {
 	values := map[string]string{
-		"OCPP_DATABASE_URL": "postgres://localhost:5432/ocpp",
-		"OCPP_LOG_LEVEL":    "debug",
+		"OCPP_DATABASE_URL":  "postgres://localhost:5432/ocpp",
+		"OCPP_TLS_CERT_FILE": "gateway.pem",
+		"OCPP_TLS_KEY_FILE":  "gateway-key.pem",
+		"OCPP_LOG_LEVEL":     "debug",
 	}
 
 	settings, err := ocppgateway.LoadSettings(
@@ -26,12 +28,12 @@ func ExampleLoadSettings() {
 
 	fmt.Println("listen:", settings.StationListenAddress)
 	fmt.Println("queue in PostgreSQL:", settings.QueueURL == nil)
-	fmt.Println("wss:", settings.TLSEnabled())
+	fmt.Println("certificate:", settings.TLSCertFile)
 	fmt.Println("log level:", settings.LogLevel)
 	// Output:
 	// listen: :9000
 	// queue in PostgreSQL: true
-	// wss: false
+	// certificate: gateway.pem
 	// log level: DEBUG
 }
 
@@ -41,4 +43,6 @@ func ExampleLoadSettings_invalid() {
 	fmt.Println(err)
 	// Output:
 	// invalid settings: OCPP_DATABASE_URL: is required
+	// invalid settings: OCPP_TLS_CERT_FILE: is required
+	// invalid settings: OCPP_TLS_KEY_FILE: is required
 }
