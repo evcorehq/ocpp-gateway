@@ -57,6 +57,17 @@
 // The queue may deliver a message of the core twice. The relay writes it
 // to the socket once: it checks the sequence of each delivery.
 //
+// # Telemetry
+//
+// [Options] takes a logger and the OpenTelemetry providers of the program.
+// Each connection request, each frame and each close is one trace (ADR 0037).
+// A connection is not a trace, because it can stay open for weeks: the
+// attribute ocpp.connection_id joins its messages. The trace of a message goes
+// to the core in its traceparent, and the relay goes on with the trace of each
+// message of the core. The relay ignores the traceparent header of a station:
+// a station is not trusted. Nothing records a frame or an Authorization
+// header, and no metric names a station.
+//
 // # Stopping
 //
 // [Relay.Drain] stops the relay: it refuses every new upgrade with 503,

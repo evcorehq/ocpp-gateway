@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -11,8 +12,11 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
 	ocppjws "github.com/evcorehq/ocppj-ws"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -41,6 +45,12 @@ const (
 // noTasks is the count of open requests and publishers of an idle relay.
 const noTasks = 0
 
+// one counts one request or connection more, and oneLess one less.
+const (
+	one     = 1
+	oneLess = -1
+)
+
 // noTimeout is the zero [Options.ConnectTimeout]: use the default.
 const noTimeout time.Duration = 0
 
@@ -54,22 +64,34 @@ const noPings time.Duration = 0
 // even when no station answers. Most stations answer at once.
 const drainParallel = 32
 
-// ErrStationMismatch is reported through [Options.OnError] when the core
+// ErrStationMismatch is logged on [Options.Logger] when the core
 // sends a message whose station id differs from the station of the
 // connection it names. The relay drops the message.
 var ErrStationMismatch = errors.New("relay: station id does not match")
 
-// ErrEmptyMessage is reported through [Options.OnError] when the core sends
+// ErrEmptyMessage is logged on [Options.Logger] when the core sends
 // a message with no ConnectResult, Send or Close in it. The relay drops it.
 var ErrEmptyMessage = errors.New("relay: message from the core is empty")
 
 // Options change how a [Relay] works. The zero value is ready to use.
 type Options struct {
-	// OnError, when not nil, receives each problem that the relay meets but
-	// cannot return to a caller: a failed Receive, Publish or Beat, a
-	// message from the core that does not decode. It must not block. The
-	// program logs them.
-	OnError func(err error)
+	// Logger, when not nil, gets a line for each station that connects, is
+	// refused or closes, and for each problem that the relay cannot return
+	// to a caller: a failed Receive, Publish or Beat, a message from the
+	// core that does not decode. The attribute "error" holds the error. No
+	// line holds a frame or an Authorization header.
+	Logger *slog.Logger
+
+	// TracerProvider, when not nil, gets one trace for each connection
+	// request, each frame and each close. The trace goes to the core in the
+	// traceparent of the message, and the relay goes on with the trace of
+	// each message of the core.
+	TracerProvider trace.TracerProvider
+
+	// MeterProvider, when not nil, gets the open connections, the
+	// connection requests and the size of the frames. No metric names a
+	// station.
+	MeterProvider metric.MeterProvider
 
 	// ConnectTimeout is how long the relay holds an upgrade for the
 	// ConnectResult of the core. Zero means [DefaultConnectTimeout].
@@ -87,21 +109,22 @@ type Options struct {
 // [Relay.Ready] before the listener takes stations, and call [Relay.Drain]
 // to stop. A Relay is safe for concurrent use.
 type Relay struct {
-	queue     queue.Gateway
-	ws        *ocppjws.Handler
-	conns     map[string]*connection
-	stopped   chan struct{}
-	idle      chan struct{}
-	ready     chan struct{}
-	options   Options
-	gatewayID string
-	boot      string
-	ids       *uuidSource
-	limits    limits
-	active    int
-	mu        sync.Mutex
-	readyOnce sync.Once
-	draining  bool
+	queue       queue.Gateway
+	ws          *ocppjws.Handler
+	conns       map[string]*connection
+	stopped     chan struct{}
+	idle        chan struct{}
+	ready       chan struct{}
+	instruments *instruments
+	options     Options
+	gatewayID   string
+	boot        string
+	ids         *uuidSource
+	limits      limits
+	active      int
+	mu          sync.Mutex
+	readyOnce   sync.Once
+	draining    bool
 }
 
 // slotKey is the context key of the [slot] of one HTTP request.
@@ -111,6 +134,9 @@ type slotKey struct{}
 // derives the context of the serve step from the request context, so both
 // steps see the same slot.
 type slot struct {
+	// asked is the connection a station asked for, accepted or not.
+	asked *connection
+	// conn is the accepted connection.
 	conn *connection
 }
 
@@ -127,15 +153,16 @@ func New(
 	}
 
 	relay := &Relay{
-		queue:     end,
-		ws:        nil,
-		conns:     make(map[string]*connection),
-		stopped:   make(chan struct{}),
-		idle:      make(chan struct{}),
-		ready:     make(chan struct{}),
-		options:   options,
-		gatewayID: gatewayID,
-		boot:      "",
+		queue:       end,
+		ws:          nil,
+		conns:       make(map[string]*connection),
+		stopped:     make(chan struct{}),
+		idle:        make(chan struct{}),
+		ready:       make(chan struct{}),
+		instruments: newInstruments(options),
+		options:     options,
+		gatewayID:   gatewayID,
+		boot:        "",
 		ids: &uuidSource{
 			last:    noTasks,
 			counter: counterStart,
@@ -163,23 +190,25 @@ func New(
 // ServeHTTP serves one station connection request. While the relay drains
 // it answers 503 Service Unavailable.
 func (r *Relay) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	held := &slot{asked: nil, conn: nil}
+	ctx, answer := r.observe(request.Context(), writer, held)
+
 	if !r.begin() {
-		http.Error(writer, reasonGatewayStops, http.StatusServiceUnavailable)
+		http.Error(answer, reasonGatewayStops, http.StatusServiceUnavailable)
 
 		return
 	}
 	defer r.end()
 
-	held := &slot{conn: nil}
-	ctx := context.WithValue(request.Context(), slotKey{}, held)
-	r.ws.ServeHTTP(writer, request.WithContext(ctx))
+	ctx = context.WithValue(ctx, slotKey{}, held)
+	r.ws.ServeHTTP(answer, request.WithContext(ctx))
 
 	// The core accepted the station, but the serve step never ran or the
 	// upgrade closed at once: the core still needs to learn that the
 	// socket is gone.
 	if held.conn != nil && r.remove(held.conn) {
 		code, reason := held.conn.closeStatus(nil)
-		closed(held.conn, code, reason)
+		r.closed(ctx, held.conn, code, reason)
 	}
 }
 
@@ -192,7 +221,7 @@ func (r *Relay) Ready() <-chan struct{} {
 
 // Run beats for the node and applies the messages of the core until ctx
 // ends: ConnectResult, Send and Close. A failed Receive or Beat is
-// reported through [Options.OnError] and tried again, so a queue that
+// logged on [Options.Logger] and tried again, so a queue that
 // comes back is used again. Run returns nil when ctx ends.
 func (r *Relay) Run(ctx context.Context) error {
 	var beats sync.WaitGroup
@@ -231,17 +260,17 @@ func (r *Relay) receive(ctx context.Context) bool {
 	case ctx.Err() != nil:
 		return false
 	case err != nil:
-		r.report(fmt.Errorf("relay: receive: %w", err))
+		r.report(ctx, fmt.Errorf("relay: receive: %w", err))
 
 		return sleep(ctx, r.limits.retry)
 	default:
-		r.route(delivery.Message(), delivery.Seq())
+		r.route(ctx, delivery.Message(), delivery.Seq())
 
 		// The message is in the connection's hands now. When Ack fails,
 		// the queue delivers it again and the sequence check drops it.
 		err = delivery.Ack(ctx)
 		if err != nil {
-			r.report(fmt.Errorf("relay: ack: %w", err))
+			r.report(ctx, fmt.Errorf("relay: ack: %w", err))
 		}
 
 		return true
@@ -362,14 +391,21 @@ func (r *Relay) serve(ctx context.Context, socket *ocppjws.Conn) {
 		return
 	}
 
+	// The span of the connection request has ended: the work of the open
+	// socket does not belong to it.
+	ctx = trace.ContextWithSpanContext(ctx, trace.SpanContext{})
+
 	conn := held.conn
 	conn.attach(socket)
+
+	r.instruments.opened(ctx, conn.agreed(), one)
+	defer r.instruments.opened(ctx, conn.agreed(), oneLess)
 
 	var helpers sync.WaitGroup
 
 	done := make(chan struct{})
 
-	helpers.Go(func() { conn.write(ctx, done) })
+	helpers.Go(func() { conn.write(ctx, done, r.instruments) })
 	helpers.Go(func() { r.watch(ctx, conn, done) })
 
 	err := r.read(ctx, conn)
@@ -379,8 +415,10 @@ func (r *Relay) serve(ctx context.Context, socket *ocppjws.Conn) {
 
 	if r.remove(conn) {
 		code, reason := conn.closeStatus(err)
-		closed(conn, code, reason)
+		r.closed(ctx, conn, code, reason)
 	}
+
+	discard(conn.take())
 }
 
 // read hands each frame of conn to its publisher, in order, until the
@@ -399,13 +437,32 @@ func (r *Relay) read(ctx context.Context, conn *connection) error {
 			Frame: &gateway.Frame{Data: data, ReceivedAt: timestamppb.Now()},
 		}
 
-		hold(conn, msg, false)
+		r.instruments.frame(ctx, fromStation, len(data))
+
+		frameCtx, span := r.instruments.start(
+			ctx, conn, spanFrame, sizeKey.Int(len(data)),
+		)
+		hold(frameCtx, conn, msg, span, false)
 		r.check(conn)
 	}
 }
 
-// closed hands Closed for conn to its publisher, after its frames.
-func closed(conn *connection, code int, reason string) {
+// closed logs that the socket of conn is gone and tells the core.
+func (r *Relay) closed(
+	ctx context.Context, conn *connection, code int, reason string,
+) {
+	ctx = r.holdClosed(ctx, conn, code, reason)
+
+	r.instruments.logger.With(conn.logAttrs()...).InfoContext(
+		ctx, "station closed", logCloseCode, code, logCloseReason, reason,
+	)
+}
+
+// holdClosed hands Closed for conn to its publisher, after its frames. It
+// returns the context of its trace.
+func (r *Relay) holdClosed(
+	ctx context.Context, conn *connection, code int, reason string,
+) context.Context {
 	msg := conn.envelope()
 	msg.Body = &gateway.GatewayMessage_Closed{
 		Closed: &gateway.Closed{
@@ -414,7 +471,12 @@ func closed(conn *connection, code int, reason string) {
 		},
 	}
 
-	hold(conn, msg, true)
+	ctx, span := r.instruments.start(
+		ctx, conn, spanClosed, closeCodeKey.Int(code),
+	)
+	hold(ctx, conn, msg, span, true)
+
+	return ctx
 }
 
 // encode turns msg into a queue message of conn's station.
@@ -426,17 +488,19 @@ func encode(conn *connection, msg *gateway.GatewayMessage) queue.Message {
 }
 
 // route hands one message of the core to its connection.
-func (r *Relay) route(msg queue.Message, seq int64) {
+func (r *Relay) route(ctx context.Context, msg queue.Message, seq int64) {
 	var core gateway.CoreMessage
 
 	err := proto.Unmarshal(msg.Body, &core)
 	if err != nil {
-		r.report(fmt.Errorf(
+		r.report(ctx, fmt.Errorf(
 			"relay: decode message for station %q: %w", msg.StationID, err,
 		))
 
 		return
 	}
+
+	ctx = traceparent.NewContext(ctx, core.GetTraceparent())
 
 	conn := r.lookup(core.GetConnectionId())
 	if conn == nil || !conn.fresh(seq) {
@@ -447,7 +511,7 @@ func (r *Relay) route(msg queue.Message, seq int64) {
 	switch {
 	case queue.StationKey(core.GetStationId()) !=
 		queue.StationKey(conn.station):
-		r.report(fmt.Errorf(
+		r.report(ctx, fmt.Errorf(
 			"%w: connection %s is station %q, message names %q",
 			ErrStationMismatch,
 			conn.id,
@@ -457,17 +521,19 @@ func (r *Relay) route(msg queue.Message, seq int64) {
 	case core.GetConnectResult() != nil:
 		conn.answer(core.GetConnectResult())
 	case core.GetSend() == nil && core.GetClose() == nil:
-		r.report(fmt.Errorf("%w: connection %s", ErrEmptyMessage, conn.id))
+		r.report(ctx,
+			fmt.Errorf("%w: connection %s", ErrEmptyMessage, conn.id))
 	default:
-		conn.push(&core)
+		conn.push(outgoing{
+			msg: &core, span: r.instruments.resume(ctx, conn, &core),
+		})
 	}
 }
 
-// report hands err to [Options.OnError].
-func (r *Relay) report(err error) {
-	if r.options.OnError != nil {
-		r.options.OnError(err)
-	}
+// report logs err on [Options.Logger].
+func (r *Relay) report(ctx context.Context, err error) {
+	r.instruments.logger.WarnContext(ctx, "relay",
+		logGateway, r.gatewayID, logError, err)
 }
 
 // heldSlot returns the slot of the request behind ctx, or nil.

@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // The limits of ADR 0030 sections 2 and 5. They are fixed values, not
@@ -58,20 +60,29 @@ func defaultLimits() limits {
 	}
 }
 
-// pending is one message of a connection that waits for the queue.
+// pending is one message of a connection that waits for the queue. Its span
+// ends when it is on the queue.
 type pending struct {
 	at    time.Time
+	span  trace.Span
 	msg   queue.Message
 	final bool
 }
 
-// hold queues msg for conn's publisher. final marks Closed, the last one.
+// hold queues msg for conn's publisher, with the trace of ctx. final marks
+// Closed, the last one.
 func hold(
+	ctx context.Context,
 	conn *connection,
 	msg *gateway.GatewayMessage,
+	span trace.Span,
 	final bool,
 ) {
-	conn.enqueue(pending{at: time.Now(), msg: encode(conn, msg), final: final})
+	msg.Traceparent = traceparent.FromContext(ctx)
+
+	conn.enqueue(pending{
+		at: time.Now(), span: span, msg: encode(conn, msg), final: final,
+	})
 }
 
 // publish puts the messages of conn on the queue, in order, until it has
@@ -90,21 +101,26 @@ func (r *Relay) publish(ctx context.Context, conn *connection) {
 func (r *Relay) publishNext(ctx context.Context, conn *connection) bool {
 	next := conn.next()
 
+	ctx = trace.ContextWithSpan(ctx, next.span)
 	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
 	err := r.queue.Publish(publishCtx, next.msg)
 
 	cancel()
 
 	if err == nil {
+		next.span.End()
+
 		return !conn.published()
 	}
 
-	r.report(fmt.Errorf(
+	r.report(ctx, fmt.Errorf(
 		"relay: publish for station %q connection %s: %w",
 		conn.station, conn.id, err,
 	))
 
 	if conn.ending() && time.Since(next.at) >= r.limits.age {
+		conn.abandon()
+
 		return false
 	}
 

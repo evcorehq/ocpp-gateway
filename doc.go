@@ -28,10 +28,16 @@
 //	OCPP_TLS_KEY_FILE            PEM private key of each one.
 //	OCPP_STATION_CA_FILE         PEM bundle of trusted station CAs.
 //	OCPP_LOG_LEVEL               debug, info, warn or error. Default info.
-//	OCPP_TELEMETRY_ENDPOINT      Telemetry collector URL. Optional.
+//	OCPP_TELEMETRY_ENDPOINT      Base URL of an OTLP/HTTP collector. Optional.
 //
 // [Settings.TLSConfig] turns the TLS settings into the configuration of the
 // station listener.
+//
+// # Telemetry
+//
+// Package telemetry sets up the traces, metrics and logs of the gateway and
+// the core with OpenTelemetry. Package traceparent carries the trace of a
+// message through the queue.
 //
 // # Status
 //

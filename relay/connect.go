@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
 	ocppjws "github.com/evcorehq/ocppj-ws"
 )
@@ -30,6 +31,7 @@ func (r *Relay) accept(
 	conn := newConnection(
 		handshake.Identity, r.ids.next(time.Now()), r.gatewayID,
 	)
+	held.asked = conn
 	r.add(conn)
 
 	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
@@ -40,10 +42,12 @@ func (r *Relay) accept(
 		Connect: connectMessage(handshake),
 	}
 
+	msg.Traceparent = traceparent.FromContext(ctx)
+
 	err := r.queue.Publish(publishCtx, encode(conn, msg))
 	if err != nil {
 		r.remove(conn)
-		r.report(fmt.Errorf(
+		r.report(ctx, fmt.Errorf(
 			"relay: publish Connect of station %q: %w", conn.station, err,
 		))
 
@@ -100,7 +104,7 @@ func (r *Relay) await(
 		// No answer: the core may still open a session for conn, so it
 		// learns that the socket never opened.
 		r.remove(conn)
-		closed(conn, codeAbnormalClosure, reasonConnectTimeout)
+		r.holdClosed(ctx, conn, codeAbnormalClosure, reasonConnectTimeout)
 
 		return "", &ocppjws.RefusalError{
 			StatusCode: http.StatusServiceUnavailable,

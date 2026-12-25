@@ -11,7 +11,8 @@
 // only after the first beat, so a station never connects to a node that
 // cannot reach the queue. On SIGINT or SIGTERM it stops taking stations,
 // closes every socket with 1001 Going Away, publishes Closed for each, and
-// exits within 10 seconds.
+// exits within 10 seconds. With a telemetry collector that does not answer,
+// it takes up to 3 seconds more to send the last data.
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -32,6 +34,7 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/postgres"
 	"github.com/evcorehq/ocpp-gateway/relay"
+	"github.com/evcorehq/ocpp-gateway/telemetry"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -49,6 +52,12 @@ const maxDatabaseConns = 16
 // defaultReadLimit keeps the frame size limit of ocppj-ws, 1 MiB.
 const defaultReadLimit = 0
 
+// serviceName names the program in its telemetry.
+const serviceName = "ocpp-gateway"
+
+// unknownVersion is the version of a program built without build information.
+const unknownVersion = "unknown"
+
 // logError is the log attribute of an error.
 const logError = "error"
 
@@ -62,6 +71,7 @@ var errQueueNotSupported = errors.New(
 // the end holds. Tests pass an in-memory queue.
 type queueOpener func(
 	settings ocppgateway.Settings,
+	record *telemetry.Telemetry,
 ) (end queue.Gateway, closeEnd func() error, err error)
 
 // Exit codes of the program.
@@ -105,16 +115,49 @@ func run(
 ) int {
 	settings, err := ocppgateway.LoadSettings(getenv)
 
-	//nolint:exhaustruct_v5 // The other fields keep the log/slog defaults.
-	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{
-		Level: settings.LogLevel,
-	}))
+	record, startErr := telemetry.Start(ctx, telemetry.Config{
+		Endpoint:  settings.TelemetryEndpoint,
+		LogOutput: stderr,
+		Service:   serviceName,
+		Version:   version(),
+		Instance:  settings.GatewayID,
+		LogLevel:  settings.LogLevel,
+	})
+	if startErr != nil {
+		_, _ = fmt.Fprintln(stderr, startErr)
+
+		return exitFailure
+	}
+
+	defer stopTelemetry(ctx, record)
 
 	if err != nil {
-		logger.Error("settings", logError, err)
+		record.Logger().Error("settings", logError, err)
 
 		return exitSettings
 	}
+
+	return relayStations(ctx, settings, record, ready, open)
+}
+
+// stopTelemetry sends the last telemetry, for at most 3 seconds.
+func stopTelemetry(ctx context.Context, record *telemetry.Telemetry) {
+	err := record.Shutdown(ctx)
+	if err != nil {
+		record.Logger().Warn("stop the telemetry", logError, err)
+	}
+}
+
+// relayStations opens the queue and serves the stations until ctx ends. It
+// returns the process exit code.
+func relayStations(
+	ctx context.Context,
+	settings ocppgateway.Settings,
+	record *telemetry.Telemetry,
+	ready chan<- net.Addr,
+	open queueOpener,
+) int {
+	logger := record.Logger()
 
 	if settings.QueueURL != nil {
 		logger.Error("settings", logError, fmt.Errorf("%s: scheme %s %w",
@@ -124,7 +167,7 @@ func run(
 		return exitSettings
 	}
 
-	end, closeEnd, err := open(settings)
+	end, closeEnd, err := open(settings, record)
 	if err != nil {
 		logger.Error("open the queue", logError, err)
 
@@ -138,7 +181,7 @@ func run(
 		}
 	}()
 
-	err = serve(ctx, settings, logger, ready, end)
+	err = serve(ctx, settings, record, ready, end)
 	if err != nil {
 		logger.Error("gateway stopped", logError, err)
 
@@ -150,20 +193,43 @@ func run(
 	return exitOK
 }
 
+// version returns the version of the module the program was built from.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" {
+		return unknownVersion
+	}
+
+	return info.Main.Version
+}
+
 // openPostgres opens the gateway end of the PostgreSQL queue on the
-// database of settings, with the pgx driver.
+// database of settings, with the pgx driver. record gets every query.
 //
 //nolint:ireturn // The queue port is an interface.
 func openPostgres(
 	settings ocppgateway.Settings,
+	record *telemetry.Telemetry,
 ) (queue.Gateway, func() error, error) {
 	config, err := pgx.ParseConfig(settings.DatabaseURL.String())
 	if err != nil {
 		return nil, nil, fmt.Errorf("database URL: %w", err)
 	}
 
+	config.Tracer, err = telemetry.NewQueryTracer(
+		record.TracerProvider(), record.MeterProvider(),
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("trace the queries: %w", err)
+	}
+
 	database := stdlib.OpenDB(*config)
 	database.SetMaxOpenConns(maxDatabaseConns)
+
+	err = telemetry.ObservePool(record.MeterProvider(), database)
+	if err != nil {
+		return nil, nil, errors.Join(err, database.Close())
+	}
 
 	end, err := postgres.NewGateway(database, settings.GatewayID)
 	if err != nil {
@@ -190,19 +256,21 @@ type drainer interface {
 func serve(
 	ctx context.Context,
 	settings ocppgateway.Settings,
-	logger *slog.Logger,
+	record *telemetry.Telemetry,
 	ready chan<- net.Addr,
 	end queue.Gateway,
 ) error {
+	logger := record.Logger()
+
 	tlsConfig, err := settings.TLSConfig()
 	if err != nil {
 		return fmt.Errorf("station TLS: %w", err)
 	}
 
 	stations := relay.New(end, settings.GatewayID, relay.Options{
-		OnError: func(err error) {
-			logger.Warn("relay", logError, err)
-		},
+		Logger:         logger,
+		TracerProvider: record.TracerProvider(),
+		MeterProvider:  record.MeterProvider(),
 		ConnectTimeout: relay.DefaultConnectTimeout,
 		ReadLimit:      defaultReadLimit,
 	})

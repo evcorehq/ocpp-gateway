@@ -7,13 +7,16 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +24,7 @@ import (
 	ocppgateway "github.com/evcorehq/ocpp-gateway"
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp-gateway/telemetry"
 	"github.com/evcorehq/ocppapi/gateway"
 	"google.golang.org/protobuf/proto"
 )
@@ -51,6 +55,7 @@ var errOpen = errors.New("cannot open the queue")
 func memoryQueue(broker *memory.Broker) queueOpener {
 	return func(
 		settings ocppgateway.Settings,
+		_ *telemetry.Telemetry,
 	) (queue.Gateway, func() error, error) {
 		end, err := broker.Gateway(settings.GatewayID)
 		if err != nil {
@@ -64,7 +69,9 @@ func memoryQueue(broker *memory.Broker) queueOpener {
 // failingQueue is an opener that fails.
 //
 //nolint:ireturn // The queue port is an interface.
-func failingQueue(ocppgateway.Settings) (queue.Gateway, func() error, error) {
+func failingQueue(
+	ocppgateway.Settings, *telemetry.Telemetry,
+) (queue.Gateway, func() error, error) {
 	return nil, nil, errOpen
 }
 
@@ -82,8 +89,9 @@ func awayQueue(broker *memory.Broker) queueOpener {
 
 	return func(
 		settings ocppgateway.Settings,
+		record *telemetry.Telemetry,
 	) (queue.Gateway, func() error, error) {
-		end, closeEnd, err := open(settings)
+		end, closeEnd, err := open(settings, record)
 
 		return awayEnd{Gateway: end}, closeEnd, err
 	}
@@ -212,6 +220,7 @@ func (g program) accept(t *testing.T, connect *gateway.GatewayMessage) {
 	t.Helper()
 
 	body, err := proto.Marshal(&gateway.CoreMessage{
+		Traceparent:  "",
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    testGatewayID,
@@ -334,6 +343,55 @@ func TestRun_PlainListener(t *testing.T) {
 	conn, connect := running.connectStation(t, http.DefaultClient,
 		"ws://"+running.addr.String()+stationPath)
 	running.stopAndDrain(t, conn, connect)
+}
+
+// The traces, metrics and logs of a station go to the collector before the
+// program ends, and they hold no frame.
+func TestRun_Telemetry(t *testing.T) {
+	t.Parallel()
+
+	var (
+		received strings.Builder
+		mutex    sync.Mutex
+	)
+
+	collector := httptest.NewServer(http.HandlerFunc(func(
+		_ http.ResponseWriter, request *http.Request,
+	) {
+		body, _ := io.ReadAll(request.Body)
+
+		mutex.Lock()
+		defer mutex.Unlock()
+
+		_, _ = received.Write(body)
+	}))
+	defer collector.Close()
+
+	running := start(t, map[string]string{
+		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvGatewayID:            testGatewayID,
+		ocppgateway.EnvStationListenAddress: loopback,
+		ocppgateway.EnvTelemetryEndpoint:    collector.URL,
+	})
+	conn, connect := running.connectStation(t, http.DefaultClient,
+		"ws://"+running.addr.String()+stationPath)
+	running.stopAndDrain(t, conn, connect)
+
+	mutex.Lock()
+	defer mutex.Unlock()
+
+	for _, want := range []string{
+		serviceName, "station connect", "frame from station",
+		"station closed", "ocpp.gateway.connections",
+	} {
+		if !strings.Contains(received.String(), want) {
+			t.Errorf("the collector did not receive %q", want)
+		}
+	}
+
+	if strings.Contains(received.String(), stationFrame) {
+		t.Error("the collector received a frame")
+	}
 }
 
 func TestRun_TLSListener(t *testing.T) {
@@ -636,6 +694,25 @@ func postgresSettings(
 	}
 }
 
+// noTelemetry is the telemetry of a program without a collector.
+func noTelemetry(t *testing.T) *telemetry.Telemetry {
+	t.Helper()
+
+	record, err := telemetry.Start(t.Context(), telemetry.Config{
+		Endpoint:  nil,
+		LogOutput: io.Discard,
+		Service:   serviceName,
+		Version:   version(),
+		Instance:  testGatewayID,
+		LogLevel:  slog.LevelInfo,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return record
+}
+
 // openPostgres opens no connection before the first call, so it works
 // without a database.
 func TestOpenPostgres(t *testing.T) {
@@ -643,6 +720,7 @@ func TestOpenPostgres(t *testing.T) {
 
 	end, closeEnd, err := openPostgres(
 		postgresSettings(t, testDatabaseURL, testGatewayID),
+		noTelemetry(t),
 	)
 	if err != nil || end == nil {
 		t.Fatalf("openPostgres = %v, %v, want an end", end, err)
@@ -660,6 +738,7 @@ func TestOpenPostgres_BadURL(t *testing.T) {
 
 	_, _, err := openPostgres(
 		postgresSettings(t, testDatabaseURL+"?sslmode=bogus", testGatewayID),
+		noTelemetry(t),
 	)
 	if err == nil || !strings.Contains(err.Error(), "database URL") {
 		t.Errorf("openPostgres = %v, want a database URL error", err)
@@ -670,7 +749,9 @@ func TestOpenPostgres_BadURL(t *testing.T) {
 func TestOpenPostgres_NoGatewayID(t *testing.T) {
 	t.Parallel()
 
-	_, _, err := openPostgres(postgresSettings(t, testDatabaseURL, ""))
+	_, _, err := openPostgres(
+		postgresSettings(t, testDatabaseURL, ""), noTelemetry(t),
+	)
 	if err == nil {
 		t.Error("openPostgres = nil, want an error")
 	}
