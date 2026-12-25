@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `Settings.TLSConfig` follows the OCPP 1.6 Security Whitepaper through
+  `ocppsecurity.ServerConfig`: its cipher suites, an RSA and an ECDSA
+  certificate in one file, and its rules for the certificates. A certificate
+  without a commonName or an organizationName is refused.
 - Add the `ocpp-gateway` program: it reads the gateway settings, serves the
   station listener (plain or TLS) and stops cleanly on SIGINT or SIGTERM.
   Stations connect on

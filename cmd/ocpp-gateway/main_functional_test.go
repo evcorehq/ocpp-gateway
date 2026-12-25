@@ -353,6 +353,62 @@ func TestRun_TLSListener(t *testing.T) {
 	running.stopAndDrain(t, conn, connect)
 }
 
+// The listener speaks TLS 1.2 with the four suites that every station side
+// knows, and no older version (OCPP 1.6 Security Whitepaper, A00.FR.312 and
+// A00.FR.317).
+func TestRun_TLSVersionsAndSuites(t *testing.T) {
+	t.Parallel()
+
+	running := start(t, map[string]string{
+		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvStationListenAddress: loopback,
+		ocppgateway.EnvGatewayID:            testGatewayID,
+		ocppgateway.EnvTLSCertFile:          testCertFile,
+		ocppgateway.EnvTLSKeyFile:           testKeyFile,
+	})
+
+	for _, suite := range []uint16{
+		tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+		tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+		tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
+		tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+	} {
+		err := running.handshake(t, tls.VersionTLS12, suite)
+		if err != nil {
+			t.Errorf("%s: %v", tls.CipherSuiteName(suite), err)
+		}
+	}
+
+	err := running.handshake(
+		t, tls.VersionTLS11, tls.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,
+	)
+	if err == nil {
+		t.Error("TLS 1.1: no error")
+	}
+
+	running.stopAndCheck(t)
+}
+
+// handshake makes a TLS connection with one version and one cipher suite.
+func (g program) handshake(t *testing.T, version, suite uint16) error {
+	t.Helper()
+
+	config := tlsClientConfig(t)
+	config.MinVersion = version
+	config.MaxVersion = version
+	config.CipherSuites = []uint16{suite}
+
+	//nolint:exhaustruct_v5 // The other fields keep the crypto/tls defaults.
+	conn, err := (&tls.Dialer{Config: config}).DialContext(
+		t.Context(), "tcp", g.addr.String(),
+	)
+	if err != nil {
+		return err //nolint:wrapcheck // the test prints it
+	}
+
+	return conn.Close() //nolint:wrapcheck // the test prints it
+}
+
 // A gateway that cannot beat never opens its listener, and still stops
 // cleanly.
 func TestRun_WaitsForTheQueue(t *testing.T) {
@@ -393,8 +449,9 @@ func TestRun_WaitsForTheQueue(t *testing.T) {
 	}
 }
 
-// tlsClient returns an HTTP client that trusts the test certificate.
-func tlsClient(t *testing.T) *http.Client {
+// tlsClientConfig returns the TLS side of a client that trusts the test
+// certificates.
+func tlsClientConfig(t *testing.T) *tls.Config {
 	t.Helper()
 
 	pemBytes, err := os.ReadFile(testCertFile)
@@ -405,18 +462,25 @@ func tlsClient(t *testing.T) *http.Client {
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(pemBytes)
 
+	//nolint:exhaustruct_v5 // The other fields keep the crypto/tls defaults.
+	return &tls.Config{
+		RootCAs:    pool,
+		ServerName: "localhost",
+		MinVersion: tls.VersionTLS12,
+	}
+}
+
+// tlsClient returns an HTTP client that trusts the test certificates.
+func tlsClient(t *testing.T) *http.Client {
+	t.Helper()
+
 	transport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		t.Fatal("http.DefaultTransport is not an *http.Transport")
 	}
 
 	transport = transport.Clone()
-	//nolint:exhaustruct_v5 // The other fields keep the crypto/tls defaults.
-	transport.TLSClientConfig = &tls.Config{
-		RootCAs:    pool,
-		ServerName: "localhost",
-		MinVersion: tls.VersionTLS12,
-	}
+	transport.TLSClientConfig = tlsClientConfig(t)
 
 	//nolint:exhaustruct_v5 // The other fields keep the net/http defaults.
 	return &http.Client{Transport: transport}

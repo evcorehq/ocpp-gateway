@@ -93,11 +93,12 @@ linters:
             # these pieces.
             # The station WebSocket.
             - github.com/evcorehq/ocppj-ws
+            # The TLS configuration of the security profiles.
+            - github.com/evcorehq/ocppsecurity
             # The gateway contract, encoded with protobuf.
             - github.com/evcorehq/ocppapi
             - google.golang.org/protobuf
             # Each one joins the list in the commit that first imports it:
-            # - github.com/evcorehq/ocppsecurity: from M2.
             # - a NATS or Kafka client, each only inside its own queue
             #   adapter package.
         program:
