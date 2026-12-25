@@ -15,11 +15,8 @@ with the section names of Conventional Changelog. The project follows
   certificate in one file, and its rules for the certificates. A certificate
   without a commonName is refused. One without an organizationName is
   accepted.
-- The gateway serves TLS only: `OCPP_TLS_CERT_FILE` and `OCPP_TLS_KEY_FILE`
-  are required, and `Settings.TLSEnabled` is gone. Security profiles 0 and 1
-  are not served.
 - Add the `ocpp-gateway` program: it reads the gateway settings, serves the
-  station listener and stops cleanly on SIGINT or SIGTERM.
+  station listener (plain or TLS) and stops cleanly on SIGINT or SIGTERM.
   Stations connect on
   `:9000` by default, so the gateway and the core API (`:8080`) can run on
   one host.
