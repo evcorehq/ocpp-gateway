@@ -15,6 +15,9 @@ with the section names of Conventional Changelog. The project follows
   certificate in one file, and its rules for the certificates. A certificate
   without a commonName is refused. One without an organizationName is
   accepted.
+- `Settings.TLSConfig` checks `OCPP_STATION_CA_FILE` with
+  `ocppsecurity.StationAuthorities`: each certificate in it must be a CA with
+  a strong key.
 - Add the `ocpp-gateway` program: it reads the gateway settings, serves the
   station listener (plain or TLS) and stops cleanly on SIGINT or SIGTERM.
   Stations connect on

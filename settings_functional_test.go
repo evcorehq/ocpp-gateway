@@ -367,7 +367,7 @@ func TestSettings_TLSConfig_Errors(t *testing.T) {
 		{
 			name:     "CA file without certificate",
 			settings: tlsSettings(testCertFile, testKeyFile, testKeyFile),
-			want:     "holds no PEM certificate",
+			want:     "invalid station CA",
 		},
 	}
 

@@ -36,9 +36,6 @@ var ErrInvalidSettings = errors.New("invalid settings")
 // certificateFailed is the format of an error about the TLS files.
 const certificateFailed = "load gateway certificate: %w"
 
-// errNoCertificate means a station CA bundle holds no PEM certificate.
-var errNoCertificate = errors.New("holds no PEM certificate")
-
 // Settings are the gateway settings. Each one changes infrastructure, never
 // protocol behaviour.
 type Settings struct {
@@ -228,7 +225,9 @@ func (s Settings) TLSEnabled() bool {
 // A00.FR.312, A00.FR.416).
 // With a station CA bundle, a client certificate is checked when the
 // station sends one. The gateway does not demand it: the core decides, with
-// the security profile of the station, whether the connection may stay.
+// the security profile of the station, whether the connection may stay. A
+// bundle with a certificate that is not a CA, or with a weak key, is refused
+// (A00.FR.501 to A00.FR.503).
 func (s Settings) TLSConfig() (*tls.Config, error) {
 	if !s.TLSEnabled() {
 		return nil, nil //nolint:nilnil // No config and no error: TLS is off.
@@ -251,7 +250,7 @@ func (s Settings) TLSConfig() (*tls.Config, error) {
 		return config, nil
 	}
 
-	pool, err := readCertPool(s.StationCAFile)
+	pool, err := stationAuthorities(s.StationCAFile)
 	if err != nil {
 		return nil, err
 	}
@@ -262,20 +261,18 @@ func (s Settings) TLSConfig() (*tls.Config, error) {
 	return config, nil
 }
 
-// readCertPool reads a PEM bundle of CA certificates.
-func readCertPool(path string) (*x509.CertPool, error) {
-	pemBytes, err := os.ReadFile(path) //nolint:gosec // The operator names it.
+// stationAuthorities reads the PEM bundle of the CAs that may sign the
+// certificate of a station.
+func stationAuthorities(path string) (*x509.CertPool, error) {
+	//nolint:gosec // The operator names the file.
+	certificates, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read station CA bundle: %w", err)
 	}
 
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(pemBytes) {
-		return nil, fmt.Errorf(
-			"read station CA bundle %s: %w",
-			path,
-			errNoCertificate,
-		)
+	pool, err := ocppsecurity.StationAuthorities(certificates)
+	if err != nil {
+		return nil, fmt.Errorf("read station CA bundle %s: %w", path, err)
 	}
 
 	return pool, nil
