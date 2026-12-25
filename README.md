@@ -26,7 +26,7 @@ carries the queue by default; NATS JetStream or Kafka take over by setting.
 
 | It does | It never does, and who does |
 | --- | --- |
-| Accepts station connections on its listener, with TLS for security profiles 2 and 3 | Parse or validate an OCPP-J message: `ocpp16j`, `ocpp201j`, `ocpp21j` in the core |
+| Accepts station connections on its listener, with TLS only: security profiles 2 and 3 | Parse or validate an OCPP-J message: `ocpp16j`, `ocpp201j`, `ocpp21j` in the core |
 | Serves the WebSocket through `ocppj-ws` | Track a pending CALL, a timeout or the message order: `ocppcore` |
 | Sends Connect with the handshake facts, then completes or refuses the upgrade as the core answers | Decide whether a station may connect: the core, with `ocppsecurity` |
 | Moves each text frame to the core (Frame) and back (Send), raw | Know which stations exist or pick the version engine: `evcorehq/ocpp` |
@@ -57,7 +57,9 @@ docker build -t ocpp-gateway .
 ## Usage
 
 ```sh
-OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp-gateway
+OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
+  OCPP_TLS_CERT_FILE=gateway.pem OCPP_TLS_KEY_FILE=gateway-key.pem \
+  ocpp-gateway
 ```
 
 The gateway reads its settings from environment variables. Each setting
@@ -70,8 +72,8 @@ SIGINT or SIGTERM.
 | `OCPP_QUEUE_URL` | No | NATS JetStream (`nats://`) or Kafka (`kafka://`) for the queue. Empty: the queue runs in PostgreSQL |
 | `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name, so a node that restarts in place keeps its id |
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
-| `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
-| `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
+| `OCPP_TLS_CERT_FILE` | Yes | PEM certificate chain of the gateway. It may hold more than one certificate |
+| `OCPP_TLS_KEY_FILE` | Yes | PEM private key of each certificate, in any order |
 | `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info`, `warn` or `error`. Default `info` |
 | `OCPP_TELEMETRY_ENDPOINT` | No | `http://` or `https://` URL of the telemetry collector |
@@ -79,15 +81,19 @@ SIGINT or SIGTERM.
 The program logs JSON to standard error. It exits with code 2 when a
 setting is wrong, and lists every wrong setting at once.
 
-With TLS on, the gateway accepts TLS 1.2 and later with the cipher suites of
+The gateway serves TLS only
+([ADR 0034](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0034-gateway-serves-tls-only.md)
+of the engine). A station connects with `wss://`, on security profile 2 or 3.
+Security profiles 0 and 1 run without TLS, so the gateway does not serve them.
+
+The gateway accepts TLS 1.2 and later with the cipher suites of
 the OCPP 1.6 Security Whitepaper (A00.FR.317). To serve every station, put an
 RSA and an ECDSA certificate in the same file. Each one needs the FQDN of the
-CSMS as its commonName and an organizationName (A00.FR.509, A00.FR.510). The
-gateway refuses to start with a certificate that breaks a rule.
-
-One gateway serves one port, plain or TLS. For stations on security profile 0
-or 1 next to stations on profile 2, run two gateways on the same database. The
-core checks the profile and the password of each station.
+CSMS as its commonName (A00.FR.510). The gateway refuses to start with a
+certificate that breaks a rule. The whitepaper also asks for an
+organizationName (A00.FR.509). The gateway accepts a certificate without one,
+because many public CAs do not add it. The core checks the profile and the
+password of each station.
 
 The queue runs in PostgreSQL, on the database of `OCPP_DATABASE_URL`. The
 core creates the queue tables (`queue_message`, `queue_node`) with its

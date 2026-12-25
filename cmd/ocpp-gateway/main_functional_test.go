@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -99,8 +100,17 @@ type program struct {
 	core *memory.Core
 }
 
+// env returns the settings of a gateway with the test certificates, changed
+// by values.
 func env(values map[string]string) func(string) string {
-	return func(name string) string { return values[name] }
+	all := map[string]string{
+		ocppgateway.EnvDatabaseURL: testDatabaseURL,
+		ocppgateway.EnvTLSCertFile: testCertFile,
+		ocppgateway.EnvTLSKeyFile:  testKeyFile,
+	}
+	maps.Copy(all, values)
+
+	return func(name string) string { return all[name] }
 }
 
 // logFile creates the file that a run writes its logs to. An *os.File may
@@ -322,17 +332,36 @@ func (g program) stopAndDrain(
 	}
 }
 
-func TestRun_PlainListener(t *testing.T) {
+// A station that does not use TLS gets no connection, and the core hears
+// nothing of it.
+func TestRun_RefusesPlain(t *testing.T) {
 	t.Parallel()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 	})
 
-	conn, connect := running.connectStation(t, http.DefaultClient,
-		"ws://"+running.addr.String()+stationPath)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+		"http://"+running.addr.String()+stationPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	if response.StatusCode != http.StatusBadRequest {
+		t.Errorf("status = %s, want 400", response.Status)
+	}
+
+	// The first station that the core hears of is the one with TLS.
+	conn, connect := running.connectStation(t, tlsClient(t),
+		"wss://"+running.addr.String()+stationPath)
 	running.stopAndDrain(t, conn, connect)
 }
 
@@ -340,11 +369,8 @@ func TestRun_TLSListener(t *testing.T) {
 	t.Parallel()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
-		ocppgateway.EnvTLSCertFile:          testCertFile,
-		ocppgateway.EnvTLSKeyFile:           testKeyFile,
 		ocppgateway.EnvStationCAFile:        testCertFile,
 	})
 
@@ -360,11 +386,8 @@ func TestRun_TLSVersionsAndSuites(t *testing.T) {
 	t.Parallel()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
-		ocppgateway.EnvTLSCertFile:          testCertFile,
-		ocppgateway.EnvTLSKeyFile:           testKeyFile,
 	})
 
 	for _, suite := range []uint16{
@@ -419,7 +442,6 @@ func TestRun_WaitsForTheQueue(t *testing.T) {
 	exit := make(chan int)
 	logs := logFile(t)
 	values := map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 	}
@@ -499,35 +521,33 @@ type failCase struct {
 func failCases(missing string) []failCase {
 	return []failCase{
 		{
-			name:   "invalid settings",
-			values: map[string]string{},
-			open:   failingQueue,
-			code:   exitSettings,
-			log:    "OCPP_DATABASE_URL: is required",
+			name: "invalid settings",
+			values: map[string]string{
+				ocppgateway.EnvTLSCertFile: "",
+			},
+			open: failingQueue,
+			code: exitSettings,
+			log:  "OCPP_TLS_CERT_FILE: is required",
 		},
 		{
 			name: "queue URL not supported yet",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-				ocppgateway.EnvQueueURL:    "nats://localhost:4222",
+				ocppgateway.EnvQueueURL: "nats://localhost:4222",
 			},
 			open: failingQueue,
 			code: exitSettings,
 			log:  "OCPP_QUEUE_URL: scheme nats is not supported yet",
 		},
 		{
-			name: "queue does not open",
-			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-			},
-			open: failingQueue,
-			code: exitFailure,
-			log:  "cannot open the queue",
+			name:   "queue does not open",
+			values: nil,
+			open:   failingQueue,
+			code:   exitFailure,
+			log:    "cannot open the queue",
 		},
 		{
 			name: "certificate file missing",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
 				ocppgateway.EnvTLSCertFile: missing,
 				ocppgateway.EnvTLSKeyFile:  missing,
 			},
@@ -538,7 +558,6 @@ func failCases(missing string) []failCase {
 		{
 			name: "listen address invalid",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL:          testDatabaseURL,
 				ocppgateway.EnvStationListenAddress: "127.0.0.1:-1",
 			},
 			open: memoryQueue(memory.NewBroker()),
