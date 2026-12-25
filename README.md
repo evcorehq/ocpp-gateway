@@ -74,7 +74,7 @@ SIGINT or SIGTERM.
 | `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
 | `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA. Each certificate must be a CA |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info`, `warn` or `error`. Default `info` |
-| `OCPP_TELEMETRY_ENDPOINT` | No | `http://` or `https://` URL of the telemetry collector |
+| `OCPP_TELEMETRY_ENDPOINT` | No | Base URL of an OTLP/HTTP collector, for example `http://localhost:4318`. The gateway sends its traces, metrics and logs there. Empty: nothing is sent |
 
 The program logs JSON to standard error. It exits with code 2 when a
 setting is wrong, and lists every wrong setting at once.
@@ -100,12 +100,33 @@ refused for now: NATS JetStream and Kafka come later.
 
 On SIGINT or SIGTERM the gateway takes no new station, closes every socket
 with `1001 Going Away`, tells the core with Closed, and exits within 10
-seconds (ADR 0030 section 8 of `evcorehq/ocpp`).
+seconds (ADR 0030 section 8 of `evcorehq/ocpp`). A telemetry collector that
+does not answer adds up to 3 seconds.
 
 While the core is away, every socket stays open: the frames of a station
 wait in the queue, or in memory while the queue itself is down, and go out
 in order when it is back. A socket closes with `1011` only past 30 seconds,
 16 frames or 2 MiB (ADR 0030 section 2).
+
+## Telemetry
+
+The gateway records what it does with [OpenTelemetry](https://opentelemetry.io/)
+(ADR 0037 of `evcorehq/ocpp`):
+
+- **Traces**: one for each connection request, frame, close and node
+  heartbeat, with its SQL queries. The trace goes on in the core.
+- **Metrics**: open connections, connection requests by HTTP status, frame
+  size by direction, query duration, database connections and the Go runtime.
+  No metric names a station.
+- **Logs**: one line when a station connects, is refused or closes, and one for
+  each problem. Each line written for a message has its `trace_id`, also
+  without a collector.
+
+The gateway never records a frame, an Authorization header, a certificate or
+the arguments of a query. It records every trace: do the sampling, and the
+login to a commercial backend, in the collector. The `OTEL_EXPORTER_*` and
+`OTEL_TRACES_SAMPLER` variables have no effect on the endpoint, the headers or
+the sampling.
 
 ## Packages
 
@@ -117,6 +138,8 @@ in order when it is back. A socket closes with `1011` only past 30 seconds,
 | `queue/postgres` | The PostgreSQL 19 backend, the default: tables `queue_message` and `queue_node`, created by its migrations, which the core runs with golang-migrate (version table `migration_queue`) |
 | `queue/queuetest` | The checks every queue backend must pass |
 | `relay` | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, Send and Close, and drains on stop |
+| `telemetry` | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program, and the tracer of its SQL queries |
+| `traceparent` | Carries the trace of a message in the gateway contract (W3C Trace Context) |
 
 ## Dependencies
 
@@ -130,6 +153,8 @@ modules:
 | `github.com/evcorehq/ocppsecurity` | The TLS configuration that the OCPP 1.6 Security Whitepaper asks for |
 | `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
 | `github.com/jackc/pgx/v5` | The program only: the PostgreSQL driver behind `database/sql` (ADR 0020 of `evcorehq/ocpp`) |
+| `go.opentelemetry.io/otel` | The OpenTelemetry API, which `relay` and `traceparent` use, and the SDK and OTLP/HTTP exporters, which only `telemetry` uses (ADR 0037 of `evcorehq/ocpp`) |
+| `go.opentelemetry.io/contrib` | `telemetry` only: the bridge from `log/slog` and the metrics of the Go runtime |
 | `github.com/evcorehq/testkit` | Tests only: a PostgreSQL 19 database per integration test, through testcontainers-go (ADR 0029 of `evcorehq/ocpp`) |
 
 The tests also use `github.com/coder/websocket`, the library under

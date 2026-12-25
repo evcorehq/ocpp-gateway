@@ -36,7 +36,9 @@ func Example() {
 	}
 
 	stations := relay.New(end, "gateway-1", relay.Options{
-		OnError:        func(err error) { logger.Warn("relay", "error", err) },
+		Logger:         logger,
+		TracerProvider: nil, // package telemetry gives both providers
+		MeterProvider:  nil,
 		ConnectTimeout: relay.DefaultConnectTimeout,
 		ReadLimit:      stationFrameLimit,
 	})

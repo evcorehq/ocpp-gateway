@@ -83,6 +83,7 @@ linters:
             - $all
             - "!$test"
             - "!**/cmd/ocpp-gateway/*.go"
+            - "!**/telemetry/*.go"
           allow:
             - $gostd
             - github.com/evcorehq/ocpp-gateway
@@ -98,9 +99,28 @@ linters:
             # The gateway contract, encoded with protobuf.
             - github.com/evcorehq/ocppapi
             - google.golang.org/protobuf
+            # The OpenTelemetry API, without the SDK: it does nothing until
+            # a program sets it up (ADR 0037 of evcorehq/ocpp).
+            - go.opentelemetry.io/otel/attribute
+            - go.opentelemetry.io/otel/codes
+            - go.opentelemetry.io/otel/metric
+            - go.opentelemetry.io/otel/propagation
+            - go.opentelemetry.io/otel/trace
             # Each one joins the list in the commit that first imports it:
             # - a NATS or Kafka client, each only inside its own queue
             #   adapter package.
+        telemetry:
+          # The only package that sets up OpenTelemetry (ADR 0037 of
+          # evcorehq/ocpp). It uses pgx for its query tracer.
+          files:
+            - "**/telemetry/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/jackc/pgx/v5
+            - go.opentelemetry.io/contrib/bridges/otelslog
+            - go.opentelemetry.io/contrib/instrumentation/runtime
+            - go.opentelemetry.io/otel
         program:
           # Proposal: the program opens the database of the PostgreSQL
           # queue with the pgx driver, behind database/sql (ADR 0020 of
@@ -127,6 +147,9 @@ linters:
             - github.com/evcorehq/ocppapi
             - google.golang.org/protobuf
             - github.com/coder/websocket
+            # The SDK keeps the telemetry in memory for a test to read.
+            - github.com/jackc/pgx/v5
+            - go.opentelemetry.io/otel
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

@@ -9,6 +9,7 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
 	ocppjws "github.com/evcorehq/ocppj-ws"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // outboxLimit is how many messages of the core may wait for one socket.
@@ -30,6 +31,13 @@ const (
 	afterFirst = 1
 )
 
+// outgoing is one Send or Close of the core that waits for the socket. Its
+// span ends when the message leaves the outbox.
+type outgoing struct {
+	msg  *gateway.CoreMessage
+	span trace.Span
+}
+
 // connection is one station socket, from its upgrade request to its close.
 //
 // Toward the station it holds the outbox: the Send and Close of the core,
@@ -46,7 +54,7 @@ type connection struct {
 	gatewayID   string
 	subprotocol string
 	closeReason string
-	outbox      []*gateway.CoreMessage
+	outbox      []outgoing
 	held        []pending
 	backlog     queue.Backlog
 	heldBytes   int64
@@ -92,6 +100,14 @@ func (c *connection) agree(subprotocol string) {
 	c.subprotocol = subprotocol
 }
 
+// agreed returns the subprotocol the core agreed to for conn.
+func (c *connection) agreed() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.subprotocol
+}
+
 // envelope returns a GatewayMessage of conn with no body yet. Every one
 // carries the station, the connection, the gateway node and the agreed
 // subprotocol, so a core without a record of the station rebuilds the link
@@ -106,6 +122,7 @@ func (c *connection) envelope() *gateway.GatewayMessage {
 		Body:         nil,
 		GatewayId:    c.gatewayID,
 		Subprotocol:  c.subprotocol,
+		Traceparent:  "",
 	}
 }
 
@@ -169,6 +186,17 @@ func (c *connection) published() bool {
 	return done.final
 }
 
+// abandon ends the spans of the messages that never reach the queue.
+func (c *connection) abandon() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for _, lost := range c.held {
+		fail(lost.span, "queue unavailable")
+		lost.span.End()
+	}
+}
+
 // ending reports whether Closed waits for the queue: the socket is gone.
 func (c *connection) ending() bool {
 	c.mu.Lock()
@@ -230,14 +258,15 @@ func (c *connection) answer(result *gateway.ConnectResult) {
 
 // push queues a Send or Close of the core for the socket. When the outbox
 // is full, the socket closes with 1011 and further messages are dropped.
-func (c *connection) push(msg *gateway.CoreMessage) {
+func (c *connection) push(next outgoing) {
 	c.mu.Lock()
 
 	switch {
 	case c.full:
+		discard([]outgoing{next})
 	case len(c.outbox) >= outboxLimit:
 		c.full = true
-		c.outbox = append(c.outbox, &gateway.CoreMessage{
+		next.msg = &gateway.CoreMessage{
 			StationId:    c.station,
 			ConnectionId: c.id,
 			Body: &gateway.CoreMessage_Close{
@@ -246,10 +275,13 @@ func (c *connection) push(msg *gateway.CoreMessage) {
 					Reason: reasonTooManyFrames,
 				},
 			},
-			GatewayId: c.gatewayID,
-		})
+			GatewayId:   c.gatewayID,
+			Traceparent: "",
+		}
+		fail(next.span, reasonTooManyFrames)
+		c.outbox = append(c.outbox, next)
 	default:
-		c.outbox = append(c.outbox, msg)
+		c.outbox = append(c.outbox, next)
 	}
 
 	c.mu.Unlock()
@@ -266,7 +298,7 @@ func signal(wake chan<- struct{}) {
 }
 
 // take returns the waiting messages and empties the outbox.
-func (c *connection) take() []*gateway.CoreMessage {
+func (c *connection) take() []outgoing {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -339,7 +371,11 @@ func (c *connection) closeStatus(err error) (int, string) {
 
 // write sends the messages of the core to the socket in order until done
 // closes or a Close of the core closes the socket.
-func (c *connection) write(ctx context.Context, done <-chan struct{}) {
+func (c *connection) write(
+	ctx context.Context,
+	done <-chan struct{},
+	telemetry *instruments,
+) {
 	for {
 		select {
 		case <-done:
@@ -347,7 +383,7 @@ func (c *connection) write(ctx context.Context, done <-chan struct{}) {
 		case <-c.wake:
 		}
 
-		if !c.deliver(ctx, c.take()) {
+		if !c.deliver(ctx, c.take(), telemetry) {
 			return
 		}
 	}
@@ -357,22 +393,58 @@ func (c *connection) write(ctx context.Context, done <-chan struct{}) {
 // socket is closing.
 func (c *connection) deliver(
 	ctx context.Context,
-	msgs []*gateway.CoreMessage,
+	msgs []outgoing,
+	telemetry *instruments,
 ) bool {
-	for _, msg := range msgs {
-		if closing := msg.GetClose(); closing != nil {
-			c.close(int(closing.GetCode()), closing.GetReason())
-
-			return false
-		}
-
-		err := c.socket.Write(ctx, msg.GetSend().GetData())
-		if err != nil {
-			c.close(codeInternalError, "")
+	for index, next := range msgs {
+		if !c.apply(ctx, next, telemetry) {
+			discard(msgs[index+afterFirst:])
 
 			return false
 		}
 	}
 
 	return true
+}
+
+// apply writes one Send to the socket or closes it. It reports false once the
+// socket is closing.
+func (c *connection) apply(
+	ctx context.Context,
+	next outgoing,
+	telemetry *instruments,
+) bool {
+	defer next.span.End()
+
+	if closing := next.msg.GetClose(); closing != nil {
+		next.span.SetAttributes(closeCodeKey.Int(int(closing.GetCode())))
+		c.close(int(closing.GetCode()), closing.GetReason())
+
+		return false
+	}
+
+	data := next.msg.GetSend().GetData()
+	next.span.SetAttributes(sizeKey.Int(len(data)))
+
+	err := c.socket.Write(ctx, data)
+	if err != nil {
+		fail(next.span, "socket write failed")
+		c.close(codeInternalError, "")
+
+		return false
+	}
+
+	telemetry.frame(
+		trace.ContextWithSpan(ctx, next.span), toStation, len(data),
+	)
+
+	return true
+}
+
+// discard ends the spans of messages that no longer reach the socket.
+func discard(msgs []outgoing) {
+	for _, next := range msgs {
+		fail(next.span, "socket closed")
+		next.span.End()
+	}
 }

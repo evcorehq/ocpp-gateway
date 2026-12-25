@@ -8,8 +8,22 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- `relay.Options.OnError` is gone. Set `relay.Options.Logger`: the relay logs
+  each problem with the trace of its message.
+
 ### Features
 
+- The gateway records its traces, metrics and logs with OpenTelemetry and
+  sends them to the OTLP/HTTP collector of `OCPP_TELEMETRY_ENDPOINT` (ADR 0037
+  of `evcorehq/ocpp`). It logs each station that connects, is refused or
+  closes. Each log line of a message has its `trace_id`, also without a
+  collector.
+- Add package `telemetry`, which sets up OpenTelemetry for the gateway and the
+  core, and package `traceparent`, which carries the trace of a message in the
+  gateway contract.
+- `relay.Options` takes `Logger`, `TracerProvider` and `MeterProvider`.
 - `Settings.TLSConfig` follows the OCPP 1.6 Security Whitepaper through
   `ocppsecurity.ServerConfig`: its cipher suites, an RSA and an ECDSA
   certificate in one file, and its rules for the certificates. A certificate

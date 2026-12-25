@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // beat writes the node heartbeat until ctx ends: at once, then every
@@ -28,6 +30,12 @@ func (r *Relay) beat(ctx context.Context) {
 
 // beatOnce writes one beat. last is the time of the last good beat.
 func (r *Relay) beatOnce(ctx context.Context, last time.Time) error {
+	ctx, span := r.instruments.tracer.Start(ctx, spanBeat,
+		trace.WithNewRoot(),
+		trace.WithAttributes(gatewayKey.String(r.gatewayID)),
+	)
+	defer span.End()
+
 	err := r.queue.Beat(ctx, r.boot)
 
 	switch {
@@ -35,7 +43,8 @@ func (r *Relay) beatOnce(ctx context.Context, last time.Time) error {
 	case err == nil:
 		r.readyOnce.Do(func() { close(r.ready) })
 	default:
-		r.report(fmt.Errorf("relay: beat: %w", err))
+		fail(span, "beat failed")
+		r.report(ctx, fmt.Errorf("relay: beat: %w", err))
 
 		if time.Since(last) >= r.limits.beatLimit {
 			closeAll(r.open(), codeInternalError, reasonCoreAway)

@@ -51,7 +51,8 @@ const (
 	restartGap = 5 * time.Millisecond
 	// authorization is a Basic Authorization header (RFC 7617), as a
 	// station of security profile 1 sends it.
-	authorization = "Basic Q1AwMTpzZWNyZXQ="
+	authorizationHeader = "Authorization"
+	authorization       = "Basic Q1AwMTpzZWNyZXQ="
 	// codeAbnormalClosure is the close code when no close frame was
 	// exchanged (RFC 6455 section 7.1.5). It never goes on the wire.
 	codeAbnormalClosure = 1006
@@ -157,6 +158,7 @@ type harness struct {
 	relay  *relay.Relay
 	server *httptest.Server
 	errs   chan error
+	record *recorder
 	stop   func()
 }
 
@@ -188,13 +190,11 @@ func startRelay(
 		failAcks: atomic.Int32{},
 	}
 	errs := make(chan error, errorBuffer)
+	record := newRecorder()
 	gatewayRelay := relay.New(end, gatewayID, relay.Options{
-		OnError: func(err error) {
-			select {
-			case errs <- err:
-			default:
-			}
-		},
+		Logger:         record.logger(errs),
+		TracerProvider: record.tracers,
+		MeterProvider:  record.meters,
 		ConnectTimeout: connectTimeout,
 		ReadLimit:      defaultLimit,
 	})
@@ -226,6 +226,7 @@ func startRelay(
 		relay:  gatewayRelay,
 		server: server,
 		errs:   errs,
+		record: record,
 		stop:   stop,
 	}
 }
@@ -362,6 +363,7 @@ func accepted(connect *gateway.GatewayMessage) *gateway.CoreMessage {
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_ConnectResult{
 			ConnectResult: &gateway.ConnectResult{
 				Result: &gateway.ConnectResult_Accepted{
@@ -378,6 +380,7 @@ func send(connect *gateway.GatewayMessage, data string) *gateway.CoreMessage {
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_Send{
 			Send: &gateway.Send{Data: []byte(data)},
 		},
@@ -520,7 +523,7 @@ func TestConnectCarriesTheRequestFacts(t *testing.T) {
 	link := newHarness(t, nil)
 	dialed := link.dial(
 		"/ocpp/CP%2F01",
-		http.Header{"Authorization": {authorization}},
+		http.Header{authorizationHeader: {authorization}},
 		ocpp201, ocpp16,
 	)
 
@@ -647,6 +650,7 @@ func TestRefusedUsesTheStatusOfTheCore(t *testing.T) {
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_ConnectResult{
 			ConnectResult: &gateway.ConnectResult{
 				Result: &gateway.ConnectResult_Refused{
@@ -1033,6 +1037,7 @@ func TestCloseOfTheCoreClosesTheSocket(t *testing.T) {
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_Close{
 			Close: &gateway.Close{
 				Code:   uint32(websocket.StatusPolicyViolation),
@@ -1135,6 +1140,7 @@ func TestBadMessagesOfTheCoreAreReported(t *testing.T) {
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
+		Traceparent:  "",
 		Body:         nil,
 	})
 

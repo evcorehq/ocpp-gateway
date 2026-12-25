@@ -166,7 +166,9 @@ func pgStartRelay(t *testing.T, database *sql.DB) *pgHarness {
 
 	end := &pgDownEnd{Gateway: gatewayEnd, down: atomic.Bool{}}
 	gatewayRelay := New(end, pgGatewayID, Options{
-		OnError:        nil,
+		Logger:         nil,
+		TracerProvider: nil,
+		MeterProvider:  nil,
 		ConnectTimeout: pgConnectTimeout,
 		ReadLimit:      pgDefaultLimit,
 	})
@@ -314,6 +316,7 @@ func (link *pgHarness) open(
 // pgAccepted is the ConnectResult that completes the upgrade.
 func pgAccepted(connect *gateway.GatewayMessage) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		Traceparent:  "",
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    pgGatewayID,
@@ -330,6 +333,7 @@ func pgAccepted(connect *gateway.GatewayMessage) *gateway.CoreMessage {
 // pgSend is a Send of the core for the connection of connect.
 func pgSend(connect *gateway.GatewayMessage, data string) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		Traceparent:  "",
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    pgGatewayID,
