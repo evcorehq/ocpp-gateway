@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"github.com/evcorehq/ocppsecurity"
 )
 
 // Environment variable names of the gateway settings.
@@ -30,6 +32,9 @@ const defaultStationListenAddress = ":9000"
 
 // ErrInvalidSettings is wrapped by every error that [LoadSettings] returns.
 var ErrInvalidSettings = errors.New("invalid settings")
+
+// certificateFailed is the format of an error about the TLS files.
+const certificateFailed = "load gateway certificate: %w"
 
 // errNoCertificate means a station CA bundle holds no PEM certificate.
 var errNoCertificate = errors.New("holds no PEM certificate")
@@ -61,7 +66,9 @@ type Settings struct {
 
 	// TLSCertFile and TLSKeyFile name the PEM certificate chain and private
 	// key of the gateway. Both set turns on wss, for security profiles 2
-	// and 3. Both empty means plain ws.
+	// and 3. Both empty means plain ws. Each file can hold more than one:
+	// an RSA and an ECDSA certificate serve every station (OCPP 1.6
+	// Security Whitepaper, A00.FR.317).
 	TLSCertFile string
 	TLSKeyFile  string
 
@@ -216,8 +223,9 @@ func (s Settings) TLSEnabled() bool {
 // TLSConfig reads the certificate files and returns the TLS configuration
 // of the station listener. It returns nil and no error when TLS is off.
 //
-// The minimum version is TLS 1.2: the OCPP 1.6 Security Whitepaper says the
-// Central System SHALL only use TLS v1.2 or above (A00.FR.312, A00.FR.416).
+// [ocppsecurity.ServerConfig] sets the versions, the cipher suites and the
+// rules for the certificates: TLS 1.2 or above (OCPP 1.6 Security Whitepaper,
+// A00.FR.312, A00.FR.416).
 // With a station CA bundle, a client certificate is checked when the
 // station sends one. The gateway does not demand it: the core decides, with
 // the security profile of the station, whether the connection may stay.
@@ -226,15 +234,17 @@ func (s Settings) TLSConfig() (*tls.Config, error) {
 		return nil, nil //nolint:nilnil // No config and no error: TLS is off.
 	}
 
-	cert, err := tls.LoadX509KeyPair(s.TLSCertFile, s.TLSKeyFile)
+	certificates, certErr := os.ReadFile(s.TLSCertFile)
+	keys, keyErr := os.ReadFile(s.TLSKeyFile)
+
+	err := errors.Join(certErr, keyErr)
 	if err != nil {
-		return nil, fmt.Errorf("load gateway certificate: %w", err)
+		return nil, fmt.Errorf(certificateFailed, err)
 	}
 
-	//nolint:exhaustruct_v5 // The other fields keep the crypto/tls defaults.
-	config := &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		Certificates: []tls.Certificate{cert},
+	config, err := ocppsecurity.ServerConfig(certificates, keys)
+	if err != nil {
+		return nil, fmt.Errorf(certificateFailed, err)
 	}
 
 	if s.StationCAFile == "" {

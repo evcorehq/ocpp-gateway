@@ -37,6 +37,8 @@ github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122 h1:jluw21d6jtZ2+A
 github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122/go.mod h1:Bp5LHYvItNEt7xVuGvf7WpZvwYoxoZ79bHmmEFZ+Kc4=
 github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d h1:9gqQeFHSk3aHWaHrnI+kBm4ye1WGlwTPLbjkCq6P82U=
 github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d/go.mod h1:IkOvyNMAuxxM7/OcY1s1NCPFQsibt8BneOwKS9KXS+Q=
+github.com/evcorehq/ocppsecurity v0.0.0-20261225000458-42d22c080e01 h1:8ydKWXB5jIo9d1JCONYcS+iZa+DUT2RXTmnvPldMw2w=
+github.com/evcorehq/ocppsecurity v0.0.0-20261225000458-42d22c080e01/go.mod h1:vDHeRpxtd9GnXCh5Gwg6jg/h3lEjjpABclztB3JcPLg=
 github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46 h1:6jhB3VYrusxcyXrJtFblt/hq+IOCAkHqPNW4oiXq9HQ=
 github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46/go.mod h1:1xyYw4VKIMMoRAjU4nXsjmPCD77dgNtNS+d/MAnqEEs=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=

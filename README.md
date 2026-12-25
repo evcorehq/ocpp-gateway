@@ -70,14 +70,24 @@ SIGINT or SIGTERM.
 | `OCPP_QUEUE_URL` | No | NATS JetStream (`nats://`) or Kafka (`kafka://`) for the queue. Empty: the queue runs in PostgreSQL |
 | `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name, so a node that restarts in place keeps its id |
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
-| `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3 |
-| `OCPP_TLS_KEY_FILE` | No | PEM private key of that certificate |
+| `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
+| `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
 | `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info`, `warn` or `error`. Default `info` |
 | `OCPP_TELEMETRY_ENDPOINT` | No | `http://` or `https://` URL of the telemetry collector |
 
 The program logs JSON to standard error. It exits with code 2 when a
 setting is wrong, and lists every wrong setting at once.
+
+With TLS on, the gateway accepts TLS 1.2 and later with the cipher suites of
+the OCPP 1.6 Security Whitepaper (A00.FR.317). To serve every station, put an
+RSA and an ECDSA certificate in the same file. Each one needs the FQDN of the
+CSMS as its commonName and an organizationName (A00.FR.509, A00.FR.510). The
+gateway refuses to start with a certificate that breaks a rule.
+
+One gateway serves one port, plain or TLS. For stations on security profile 0
+or 1 next to stations on profile 2, run two gateways on the same database. The
+core checks the profile and the password of each station.
 
 The queue runs in PostgreSQL, on the database of `OCPP_DATABASE_URL`. The
 core creates the queue tables (`queue_message`, `queue_node`) with its
@@ -115,6 +125,7 @@ modules:
 | --- | --- |
 | `github.com/evcorehq/ocppj-ws` | Serves the station WebSockets (transport only) |
 | `github.com/evcorehq/ocppapi` | The gateway contract messages |
+| `github.com/evcorehq/ocppsecurity` | The TLS configuration that the OCPP 1.6 Security Whitepaper asks for |
 | `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
 | `github.com/jackc/pgx/v5` | The program only: the PostgreSQL driver behind `database/sql` (ADR 0020 of `evcorehq/ocpp`) |
 | `github.com/evcorehq/testkit` | Tests only: a PostgreSQL 19 database per integration test, through testcontainers-go (ADR 0029 of `evcorehq/ocpp`) |

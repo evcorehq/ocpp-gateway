@@ -1,17 +1,27 @@
 # Test data
 
-`cert.pem` and `key.pem` are a self-signed P-256 certificate for
-`localhost` and its private key. They exist only for the tests: the key is
-public, so never use it anywhere else. The certificate is also its own CA,
-so the tests use it as the station CA bundle too.
+`cert.pem` and `key.pem` hold two self-signed certificates for `localhost`,
+one ECDSA P-256 and one RSA 2048, and their private keys. They exist only for
+the tests: the keys are public, so never use them anywhere else. Each
+certificate is also its own CA, so the tests use the file as the station CA
+bundle too.
 
 Made with:
 
 ```sh
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-  -keyout key.pem -out cert.pem -days 36500 -subj "/CN=localhost" \
-  -addext "subjectAltName=DNS:localhost" \
-  -addext "basicConstraints=critical,CA:TRUE" \
-  -addext "keyUsage=digitalSignature,keyCertSign" \
-  -addext "extendedKeyUsage=serverAuth"
+make_pair() {
+  openssl req -x509 -newkey "$@" -nodes -keyout one.key -out one.crt \
+    -days 36500 -subj "/O=evcorehq/CN=localhost" \
+    -addext "subjectAltName=DNS:localhost" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=digitalSignature,keyEncipherment,keyCertSign" \
+    -addext "extendedKeyUsage=serverAuth"
+  cat one.crt >> cert.pem
+  cat one.key >> key.pem
+  rm one.crt one.key
+}
+
+rm -f cert.pem key.pem
+make_pair ec -pkeyopt ec_paramgen_curve:prime256v1
+make_pair rsa:2048
 ```

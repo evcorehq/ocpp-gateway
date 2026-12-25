@@ -22,6 +22,12 @@ const (
 	testKeyFile     = "testdata/key.pem"
 )
 
+// keyPairs is how many certificates testCertFile holds.
+const keyPairs = 2
+
+// certificateFailed starts the error about the TLS files.
+const certificateFailed = "load gateway certificate"
+
 // badEscapeURL has a bad percent escape in its user information.
 const badEscapeURL = "postgres://u:%zzsecret@localhost" //nolint:gosec // Fake.
 
@@ -281,6 +287,8 @@ func TestSettings_TLSConfig_Off(t *testing.T) {
 	}
 }
 
+// The gateway serves an RSA and an ECDSA certificate from one file (OCPP 1.6
+// Security Whitepaper, A00.FR.317).
 func TestSettings_TLSConfig_ServerCertificate(t *testing.T) {
 	t.Parallel()
 
@@ -293,8 +301,9 @@ func TestSettings_TLSConfig_ServerCertificate(t *testing.T) {
 		t.Errorf("MinVersion = %x, want TLS 1.2", config.MinVersion)
 	}
 
-	if config.Certificates == nil {
-		t.Error("Certificates is empty")
+	if len(config.Certificates) != keyPairs {
+		t.Errorf("%d certificates, want the RSA and the ECDSA one",
+			len(config.Certificates))
 	}
 
 	if config.ClientAuth != tls.NoClientCert || config.ClientCAs != nil {
@@ -338,7 +347,17 @@ func TestSettings_TLSConfig_Errors(t *testing.T) {
 		{
 			name:     "certificate file missing",
 			settings: tlsSettings(missing, testKeyFile, ""),
-			want:     "load gateway certificate",
+			want:     certificateFailed,
+		},
+		{
+			name:     "key file missing",
+			settings: tlsSettings(testCertFile, missing, ""),
+			want:     certificateFailed,
+		},
+		{
+			name:     "key file without key",
+			settings: tlsSettings(testCertFile, testCertFile, ""),
+			want:     certificateFailed,
 		},
 		{
 			name:     "CA file missing",

@@ -24,8 +24,8 @@
 //	OCPP_QUEUE_URL               NATS JetStream or Kafka. Empty: PostgreSQL.
 //	OCPP_GATEWAY_ID              Node name on the queue. Default: host name.
 //	OCPP_STATION_LISTEN_ADDRESS  Where stations connect. Default ":9000".
-//	OCPP_TLS_CERT_FILE           PEM certificate chain. Turns on wss.
-//	OCPP_TLS_KEY_FILE            PEM private key of that certificate.
+//	OCPP_TLS_CERT_FILE           PEM certificate chains. Turns on wss.
+//	OCPP_TLS_KEY_FILE            PEM private key of each one.
 //	OCPP_STATION_CA_FILE         PEM bundle of trusted station CAs.
 //	OCPP_LOG_LEVEL               debug, info, warn or error. Default info.
 //	OCPP_TELEMETRY_ENDPOINT      Telemetry collector URL. Optional.
