@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.17
 	github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122
 	github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d
-	github.com/evcorehq/ocppsecurity v0.0.0-20261225055011-804e46c069cc
+	github.com/evcorehq/ocppsecurity v0.0.0-20261225100258-4d17d2fe92fc
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/protobuf v1.36.12
