@@ -115,3 +115,6 @@ with the section names of Conventional Changelog. The project follows
   12:00 UTC.
 - Restore the Dependency Review workflow: it checks the dependencies a pull
   request adds or changes, now that the dependency graph is on.
+- `scripts/annotate-go-diagnostics.sh` also works with bash 3.2, the version of
+  macOS. Its tests failed there, so `scripts/release.sh` stopped before the tag.
+  ([#21](https://github.com/evcorehq/ocpp-gateway/pull/21))
