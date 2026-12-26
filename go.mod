@@ -4,9 +4,9 @@ go 1.26.0
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocppapi v0.1.1-0.20261226103258-27a4ac7935bf
-	github.com/evcorehq/ocppj-ws v0.1.1-0.20261226102707-0dd60355f318
-	github.com/evcorehq/ocppsecurity v0.0.0-20261225100258-4d17d2fe92fc
+	github.com/evcorehq/ocppapi v0.2.0
+	github.com/evcorehq/ocppj-ws v0.2.0
+	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.13.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
