@@ -28,8 +28,13 @@ func (r *Relay) accept(
 		}
 	}
 
+	slug, err := operator(handshake.Host, r.options.StationDomain)
+	if err != nil {
+		return "", err
+	}
+
 	conn := newConnection(
-		handshake.Identity, r.ids.next(time.Now()), r.gatewayID,
+		slug, handshake.Identity, r.ids.next(time.Now()), r.gatewayID,
 	)
 	held.asked = conn
 	r.add(conn)
@@ -44,11 +49,11 @@ func (r *Relay) accept(
 
 	msg.Traceparent = traceparent.FromContext(ctx)
 
-	err := r.queue.Publish(publishCtx, encode(conn, msg))
+	err = r.queue.Publish(publishCtx, encode(conn, msg))
 	if err != nil {
 		r.remove(conn)
 		r.report(ctx, fmt.Errorf(
-			"relay: publish Connect of station %q: %w", conn.station, err,
+			"relay: publish Connect of station %q: %w", conn.name(), err,
 		))
 
 		return "", &ocppjws.RefusalError{

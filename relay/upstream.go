@@ -115,7 +115,7 @@ func (r *Relay) publishNext(ctx context.Context, conn *connection) bool {
 
 	r.report(ctx, fmt.Errorf(
 		"relay: publish for station %q connection %s: %w",
-		conn.station, conn.id, err,
+		conn.name(), conn.id, err,
 	))
 
 	if conn.ending() && time.Since(next.at) >= r.limits.age {
@@ -160,7 +160,7 @@ func (r *Relay) refresh(ctx context.Context, conn *connection) {
 		return
 	}
 
-	backlog, err := r.queue.Backlog(ctx, conn.station)
+	backlog, err := r.queue.Backlog(ctx, conn.name())
 	if err == nil {
 		conn.setBacklog(backlog)
 	}

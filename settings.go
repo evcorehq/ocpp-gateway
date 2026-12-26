@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/evcorehq/ocpp-gateway/internal/hostname"
 	"github.com/evcorehq/ocppsecurity"
 )
 
@@ -21,6 +22,8 @@ const (
 	EnvStationListenAddress = "OCPP_STATION_LISTEN_ADDRESS"
 	EnvTLSCertFile          = "OCPP_TLS_CERT_FILE"
 	EnvTLSKeyFile           = "OCPP_TLS_KEY_FILE"
+	EnvTLSCertDir           = "OCPP_TLS_CERT_DIR"
+	EnvStationDomain        = "OCPP_STATION_DOMAIN"
 	EnvStationCAFile        = "OCPP_STATION_CA_FILE"
 	EnvLogLevel             = "OCPP_LOG_LEVEL"
 	EnvTelemetryEndpoint    = "OCPP_TELEMETRY_ENDPOINT"
@@ -69,6 +72,20 @@ type Settings struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
+	// TLSCertDir names a folder with the certificate chain and the private
+	// key of each further host name, as <host name>.crt and <host name>.key.
+	// The gateway picks the certificate by the host name that the station
+	// asks for in the TLS handshake (RFC 6066 section 3), and uses
+	// TLSCertFile for every other name. It needs TLSCertFile and TLSKeyFile.
+	TLSCertDir string
+
+	// StationDomain is the domain whose subdomains are the operators, in
+	// lower case: with "example.com", the stations of the operator with the
+	// slug "energia-sur" connect to energia-sur.example.com. Empty means that
+	// every station belongs to the default operator (ADR 0040 of
+	// evcorehq/ocpp).
+	StationDomain string
+
 	// StationCAFile names a PEM bundle of trusted CA certificates for
 	// station client certificates (security profile 3). It may hold more
 	// than one CA. It needs TLSCertFile and TLSKeyFile.
@@ -103,6 +120,8 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 		StationListenAddress: load.value(EnvStationListenAddress),
 		TLSCertFile:          load.value(EnvTLSCertFile),
 		TLSKeyFile:           load.value(EnvTLSKeyFile),
+		TLSCertDir:           load.value(EnvTLSCertDir),
+		StationDomain:        load.stationDomain(),
 		StationCAFile:        load.value(EnvStationCAFile),
 		LogLevel:             load.logLevel(),
 	}
@@ -179,6 +198,16 @@ func (l *loader) gatewayID() string {
 	return gatewayID
 }
 
+// stationDomain returns the station domain setting in lower case.
+func (l *loader) stationDomain() string {
+	domain := strings.ToLower(l.value(EnvStationDomain))
+	if domain != "" && !hostname.Valid(domain) {
+		l.failf(EnvStationDomain, "%q is not a domain name", domain)
+	}
+
+	return domain
+}
+
 // logLevel parses the log level setting. Empty means info.
 func (l *loader) logLevel() slog.Level {
 	var level slog.Level
@@ -202,13 +231,18 @@ func (l *loader) checkTLS(settings Settings) {
 		l.failf(EnvTLSCertFile, "must be set together with %s", EnvTLSKeyFile)
 	}
 
-	if settings.StationCAFile != "" && settings.TLSCertFile == "" {
-		l.failf(
-			EnvStationCAFile,
-			"needs %s and %s",
-			EnvTLSCertFile,
-			EnvTLSKeyFile,
-		)
+	if settings.TLSCertFile != "" {
+		return
+	}
+
+	const needs = "needs %s and %s"
+
+	if settings.StationCAFile != "" {
+		l.failf(EnvStationCAFile, needs, EnvTLSCertFile, EnvTLSKeyFile)
+	}
+
+	if settings.TLSCertDir != "" {
+		l.failf(EnvTLSCertDir, needs, EnvTLSCertFile, EnvTLSKeyFile)
 	}
 }
 
@@ -228,35 +262,47 @@ func (s Settings) TLSEnabled() bool {
 // the security profile of the station, whether the connection may stay. A
 // bundle with a certificate that is not a CA, or with a weak key, is refused
 // (A00.FR.501 to A00.FR.503).
-func (s Settings) TLSConfig() (*tls.Config, error) {
+//
+// With TLSCertDir, the configuration reads a new or changed certificate at the
+// next handshake for its host name. It logs a certificate that it cannot use
+// on logger, and uses the last good one, or the one of TLSCertFile.
+func (s Settings) TLSConfig(logger *slog.Logger) (*tls.Config, error) {
 	if !s.TLSEnabled() {
 		return nil, nil //nolint:nilnil // No config and no error: TLS is off.
 	}
 
-	certificates, certErr := os.ReadFile(s.TLSCertFile)
-	keys, keyErr := os.ReadFile(s.TLSKeyFile)
-
-	err := errors.Join(certErr, keyErr)
-	if err != nil {
-		return nil, fmt.Errorf(certificateFailed, err)
-	}
-
-	config, err := ocppsecurity.ServerConfig(certificates, keys)
-	if err != nil {
-		return nil, fmt.Errorf(certificateFailed, err)
-	}
-
-	if s.StationCAFile == "" {
-		return config, nil
-	}
-
-	pool, err := stationAuthorities(s.StationCAFile)
+	config, err := serverConfig(s.TLSCertFile, s.TLSKeyFile)
 	if err != nil {
 		return nil, err
 	}
 
-	config.ClientCAs = pool
-	config.ClientAuth = tls.VerifyClientCertIfGiven
+	return s.addFiles(config, logger)
+}
+
+// addFiles adds the station CAs and the certificates of the further host names
+// to config.
+func (s Settings) addFiles(
+	config *tls.Config, logger *slog.Logger,
+) (*tls.Config, error) {
+	var err error
+
+	if s.StationCAFile != "" {
+		config.ClientCAs, err = stationAuthorities(s.StationCAFile)
+		if err != nil {
+			return nil, err
+		}
+
+		config.ClientAuth = tls.VerifyClientCertIfGiven
+	}
+
+	if s.TLSCertDir != "" {
+		hosts, err := newCertificateDir(s.TLSCertDir, config.Clone(), logger)
+		if err != nil {
+			return nil, err
+		}
+
+		config.GetConfigForClient = hosts.configFor
+	}
 
 	return config, nil
 }

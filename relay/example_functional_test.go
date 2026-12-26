@@ -39,6 +39,7 @@ func Example() {
 		Logger:         logger,
 		TracerProvider: nil, // package telemetry gives both providers
 		MeterProvider:  nil,
+		StationDomain:  "",
 		ConnectTimeout: relay.DefaultConnectTimeout,
 		ReadLimit:      stationFrameLimit,
 	})

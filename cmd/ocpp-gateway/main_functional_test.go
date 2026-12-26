@@ -220,6 +220,7 @@ func (g program) accept(t *testing.T, connect *gateway.GatewayMessage) {
 	t.Helper()
 
 	body, err := proto.Marshal(&gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		Traceparent:  "",
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
@@ -689,6 +690,8 @@ func postgresSettings(
 		StationListenAddress: loopback,
 		TLSCertFile:          "",
 		TLSKeyFile:           "",
+		TLSCertDir:           "",
+		StationDomain:        "",
 		StationCAFile:        "",
 		LogLevel:             slog.LevelInfo,
 	}

@@ -65,8 +65,8 @@ const noPings time.Duration = 0
 const drainParallel = 32
 
 // ErrStationMismatch is logged on [Options.Logger] when the core
-// sends a message whose station id differs from the station of the
-// connection it names. The relay drops the message.
+// sends a message whose operator or station id differs from the station of
+// the connection it names. The relay drops the message.
 var ErrStationMismatch = errors.New("relay: station id does not match")
 
 // ErrEmptyMessage is logged on [Options.Logger] when the core sends
@@ -92,6 +92,11 @@ type Options struct {
 	// connection requests and the size of the frames. No metric names a
 	// station.
 	MeterProvider metric.MeterProvider
+
+	// StationDomain is the domain whose subdomains are the slugs of the
+	// operators, in lower case. Empty means that every station belongs to
+	// the default operator.
+	StationDomain string
 
 	// ConnectTimeout is how long the relay holds an upgrade for the
 	// ConnectResult of the core. Zero means [DefaultConnectTimeout].
@@ -484,7 +489,7 @@ func encode(conn *connection, msg *gateway.GatewayMessage) queue.Message {
 	// A GatewayMessage of the generated code always encodes.
 	body, _ := proto.Marshal(msg)
 
-	return queue.Message{StationID: conn.station, Node: "", Body: body}
+	return queue.Message{StationID: conn.name(), Node: "", Body: body}
 }
 
 // route hands one message of the core to its connection.
@@ -508,15 +513,16 @@ func (r *Relay) route(ctx context.Context, msg queue.Message, seq int64) {
 		return
 	}
 
+	name := queue.StationID(core.GetOperatorSlug(), core.GetStationId())
+
 	switch {
-	case queue.StationKey(core.GetStationId()) !=
-		queue.StationKey(conn.station):
+	case queue.StationKey(name) != queue.StationKey(conn.name()):
 		r.report(ctx, fmt.Errorf(
 			"%w: connection %s is station %q, message names %q",
 			ErrStationMismatch,
 			conn.id,
-			conn.station,
-			core.GetStationId(),
+			conn.name(),
+			name,
 		))
 	case core.GetConnectResult() != nil:
 		conn.answer(core.GetConnectResult())

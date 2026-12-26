@@ -50,6 +50,7 @@ type connection struct {
 	upWake      chan struct{}
 	backlogAt   time.Time
 	id          string
+	operator    string
 	station     string
 	gatewayID   string
 	subprotocol string
@@ -66,8 +67,11 @@ type connection struct {
 	dirty       bool
 }
 
-// newConnection returns a connection of station with connectionID.
-func newConnection(station, connectionID, gatewayID string) *connection {
+// newConnection returns a connection of the station of operator with
+// connectionID.
+func newConnection(
+	operator, station, connectionID, gatewayID string,
+) *connection {
 	return &connection{
 		socket:      nil,
 		result:      make(chan *gateway.ConnectResult, signalBuffer),
@@ -75,6 +79,7 @@ func newConnection(station, connectionID, gatewayID string) *connection {
 		upWake:      make(chan struct{}, signalBuffer),
 		backlogAt:   time.Time{},
 		id:          connectionID,
+		operator:    operator,
 		station:     station,
 		gatewayID:   gatewayID,
 		subprotocol: "",
@@ -90,6 +95,11 @@ func newConnection(station, connectionID, gatewayID string) *connection {
 		final:       false,
 		dirty:       false,
 	}
+}
+
+// name returns the name of the station on the queue.
+func (c *connection) name() string {
+	return queue.StationID(c.operator, c.station)
 }
 
 // agree records the subprotocol the core agreed to for conn.
@@ -109,9 +119,9 @@ func (c *connection) agreed() string {
 }
 
 // envelope returns a GatewayMessage of conn with no body yet. Every one
-// carries the station, the connection, the gateway node and the agreed
-// subprotocol, so a core without a record of the station rebuilds the link
-// from any message (ADR 0030 section 4).
+// carries the operator, the station, the connection, the gateway node and the
+// agreed subprotocol, so a core without a record of the station rebuilds the
+// link from any message (ADR 0030 section 4).
 func (c *connection) envelope() *gateway.GatewayMessage {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -123,6 +133,7 @@ func (c *connection) envelope() *gateway.GatewayMessage {
 		GatewayId:    c.gatewayID,
 		Subprotocol:  c.subprotocol,
 		Traceparent:  "",
+		OperatorSlug: c.operator,
 	}
 }
 
@@ -275,8 +286,9 @@ func (c *connection) push(next outgoing) {
 					Reason: reasonTooManyFrames,
 				},
 			},
-			GatewayId:   c.gatewayID,
-			Traceparent: "",
+			GatewayId:    c.gatewayID,
+			Traceparent:  "",
+			OperatorSlug: c.operator,
 		}
 		fail(next.span, reasonTooManyFrames)
 		c.outbox = append(c.outbox, next)

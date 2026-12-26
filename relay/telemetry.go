@@ -31,6 +31,7 @@ const (
 
 // The attributes of the spans and metrics.
 const (
+	operatorKey    attribute.Key = "ocpp.operator"
 	stationKey     attribute.Key = "ocpp.station_id"
 	connectionKey  attribute.Key = "ocpp.connection_id"
 	gatewayKey     attribute.Key = "ocpp.gateway_id"
@@ -46,6 +47,7 @@ const (
 
 // The log keys.
 const (
+	logOperator    = "operator"
 	logStation     = "station_id"
 	logConnection  = "connection_id"
 	logGateway     = "gateway_id"
@@ -195,6 +197,7 @@ func fail(span trace.Span, reason string) {
 // attributes names conn on a span.
 func (c *connection) attributes() []attribute.KeyValue {
 	return []attribute.KeyValue{
+		operatorKey.String(c.operator),
 		stationKey.String(c.station),
 		connectionKey.String(c.id),
 		gatewayKey.String(c.gatewayID),
@@ -204,6 +207,7 @@ func (c *connection) attributes() []attribute.KeyValue {
 // logAttrs names conn on a log line.
 func (c *connection) logAttrs() []any {
 	return []any{
+		slog.String(logOperator, c.operator),
 		slog.String(logStation, c.station),
 		slog.String(logConnection, c.id),
 		slog.String(logGateway, c.gatewayID),

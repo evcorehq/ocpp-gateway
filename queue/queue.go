@@ -46,9 +46,10 @@
 //     skips a repeat. The core also applies a repeated OCPP message only
 //     once (ADR 0012).
 //
-// Stations are keyed by their identity compared without regard to case
-// (ADR 0027): "CP-1" and "cp-1" are one station, with one order and one
-// lock.
+// A station is keyed by its operator and its identity ([StationID]), compared
+// without regard to case (ADRs 0027 and 0040): "default/CP-1" and
+// "default/cp-1" are one station, with one order and one lock.
+// "energia-sur/CP-1" is another one.
 //
 // # Node liveness
 //
@@ -84,12 +85,15 @@ var ErrInvalidNode = errors.New("invalid gateway node")
 // ErrSettled reports a second Ack or Release on the same [Delivery].
 var ErrSettled = errors.New("delivery already settled")
 
+// DefaultOperator is the slug of the operator that every engine has (ADR 0040
+// of evcorehq/ocpp).
+const DefaultOperator = "default"
+
 // Message is one gateway contract message on the queue.
 type Message struct {
-	// StationID is the charging station identity: the last segment of the
-	// connection URL path, percent-decoded (OCPP-J 1.6, 2.0.1 and 2.1,
-	// section 3.1.1). The queue orders and locks by it, compared without
-	// regard to case.
+	// StationID names the station on the queue, as the function [StationID]
+	// returns it. The queue orders and locks by it, compared without regard
+	// to case.
 	StationID string
 
 	// Node is the gateway node that holds the station's socket: the
@@ -204,9 +208,26 @@ type Backlog struct {
 	Oldest time.Duration
 }
 
+// StationID returns the name of a station on the queue: the slug of its
+// operator, a slash and its identity. Two operators can use the same identity
+// (ADR 0040), so the identity alone does not name a station. A slug has no
+// slash, so two stations never get the same name.
+//
+// The identity is the last segment of the connection URL path, percent-decoded
+// (OCPP-J 1.6, 2.0.1 and 2.1, section 3.1.1). An empty operator means
+// [DefaultOperator]. Both ends must use this function, also to lock a station
+// and to ask for its backlog.
+func StationID(operator, identity string) string {
+	if operator == "" {
+		operator = DefaultOperator
+	}
+
+	return operator + "/" + identity
+}
+
 // StationKey returns the key that the queue orders and locks a station by:
-// its identity in lower case, so that the identity is compared without
-// regard to case. Every backend uses this key as stored data and never
+// stationID in lower case, so that the identity is compared without regard to
+// case. Every backend uses this key as stored data and never
 // lowers the identity itself, for example with SQL lower(), whose result
 // outside ASCII depends on the database collation. So the queue and the
 // core's station registry (ADR 0027) agree on every identity.

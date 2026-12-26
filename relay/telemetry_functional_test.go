@@ -224,6 +224,7 @@ func TestTelemetry_connect(t *testing.T) {
 	}
 
 	for key, want := range map[attribute.Key]string{
+		"ocpp.operator":             "default",
 		"ocpp.station_id":           stationID,
 		"ocpp.connection_id":        connect.GetConnectionId(),
 		"ocpp.gateway_id":           gatewayID,
@@ -236,7 +237,8 @@ func TestTelemetry_connect(t *testing.T) {
 	}
 
 	link.record.logged(t, `"level":"INFO"`, `"msg":"station connected"`,
-		`"station_id":"CP001"`, connect.GetConnectionId(), ocpp16)
+		`"operator":"default","station_id":"CP001"`,
+		connect.GetConnectionId(), ocpp16)
 }
 
 func TestTelemetry_refused(t *testing.T) {
@@ -246,6 +248,7 @@ func TestTelemetry_refused(t *testing.T) {
 	dialed := link.dial(stationPath, nil, ocpp16)
 	connect := link.fromGateway(t)
 	link.toGateway(t, &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
@@ -377,6 +380,7 @@ func TestTelemetry_sendAfterClose(t *testing.T) {
 	conn, connect := link.open(t)
 
 	link.toGateway(t, &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
