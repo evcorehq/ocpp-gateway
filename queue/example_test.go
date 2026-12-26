@@ -25,7 +25,9 @@ func Example() {
 	}
 
 	err = gateway.Publish(ctx, queue.Message{
-		StationID: "CP-1", Node: "", Body: []byte("frame"),
+		StationID: queue.StationID(queue.DefaultOperator, "CP-1"),
+		Node:      "",
+		Body:      []byte("frame"),
 	})
 	if err != nil {
 		fmt.Println(err)

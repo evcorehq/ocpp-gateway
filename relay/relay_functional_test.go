@@ -195,6 +195,7 @@ func startRelay(
 		Logger:         record.logger(errs),
 		TracerProvider: record.tracers,
 		MeterProvider:  record.meters,
+		StationDomain:  stationDomain,
 		ConnectTimeout: connectTimeout,
 		ReadLimit:      defaultLimit,
 	})
@@ -292,7 +293,8 @@ func decode(t *testing.T, msg queue.Message) *gateway.GatewayMessage {
 		t.Fatalf("decode published message: %v", err)
 	}
 
-	if msg.StationID != decoded.GetStationId() || msg.Node != gatewayID {
+	name := queue.StationID(decoded.GetOperatorSlug(), decoded.GetStationId())
+	if msg.StationID != name || msg.Node != gatewayID {
 		t.Fatalf("queue key %q node %q, message station %q",
 			msg.StationID, msg.Node, decoded.GetStationId())
 	}
@@ -310,9 +312,11 @@ func (link *harness) toGateway(t *testing.T, msg *gateway.CoreMessage) {
 	}
 
 	err = link.core.Publish(t.Context(), queue.Message{
-		StationID: msg.GetStationId(),
-		Node:      gatewayID,
-		Body:      body,
+		StationID: queue.StationID(
+			msg.GetOperatorSlug(), msg.GetStationId(),
+		),
+		Node: gatewayID,
+		Body: body,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -333,6 +337,16 @@ func (link *harness) dial(
 	header http.Header,
 	subprotocols ...string,
 ) <-chan dialResult {
+	return link.dialHost("", path, header, subprotocols...)
+}
+
+// dialHost is dial with the host name that the station connects to. Empty is
+// the address of the test server.
+func (link *harness) dialHost(
+	host, path string,
+	header http.Header,
+	subprotocols ...string,
+) <-chan dialResult {
 	done := make(chan dialResult, signalBuffer)
 	url := "ws" + strings.TrimPrefix(link.server.URL, "http") + path
 
@@ -344,7 +358,7 @@ func (link *harness) dial(
 		conn, response, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 			HTTPClient:           nil,
 			HTTPHeader:           header,
-			Host:                 "",
+			Host:                 host,
 			Subprotocols:         subprotocols,
 			CompressionMode:      websocket.CompressionDisabled,
 			CompressionThreshold: defaultLimit,
@@ -360,6 +374,7 @@ func (link *harness) dial(
 // accepted is the ConnectResult that completes the upgrade.
 func accepted(connect *gateway.GatewayMessage) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
@@ -377,6 +392,7 @@ func accepted(connect *gateway.GatewayMessage) *gateway.CoreMessage {
 // send is a Send of the core for the connection of connect.
 func send(connect *gateway.GatewayMessage, data string) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
@@ -647,6 +663,7 @@ func TestRefusedUsesTheStatusOfTheCore(t *testing.T) {
 	connect := link.fromGateway(t)
 
 	link.toGateway(t, &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
@@ -1034,6 +1051,7 @@ func TestCloseOfTheCoreClosesTheSocket(t *testing.T) {
 	conn, connect := link.open(t)
 
 	link.toGateway(t, &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,
@@ -1114,7 +1132,7 @@ func TestBadMessagesOfTheCoreAreReported(t *testing.T) {
 	_, connect := link.open(t)
 
 	err := link.core.Publish(t.Context(), queue.Message{
-		StationID: stationID,
+		StationID: queue.StationID(connect.GetOperatorSlug(), stationID),
 		Node:      gatewayID,
 		Body:      []byte{notProtobuf},
 	})
@@ -1127,16 +1145,22 @@ func TestBadMessagesOfTheCoreAreReported(t *testing.T) {
 		t.Errorf("error = %v, want a decode error", err)
 	}
 
-	wrong := send(connect, coreFrame)
-	wrong.StationId = "CP999"
-	link.toGateway(t, wrong)
+	otherStation := send(connect, coreFrame)
+	otherStation.StationId = "CP999"
+	otherOperator := send(connect, coreFrame)
+	otherOperator.OperatorSlug = operatorA
 
-	err = <-link.errs
-	if !errors.Is(err, relay.ErrStationMismatch) {
-		t.Errorf("error = %v, want ErrStationMismatch", err)
+	for _, wrong := range []*gateway.CoreMessage{otherStation, otherOperator} {
+		link.toGateway(t, wrong)
+
+		err = <-link.errs
+		if !errors.Is(err, relay.ErrStationMismatch) {
+			t.Errorf("error = %v, want ErrStationMismatch", err)
+		}
 	}
 
 	link.toGateway(t, &gateway.CoreMessage{
+		OperatorSlug: connect.GetOperatorSlug(),
 		StationId:    connect.GetStationId(),
 		ConnectionId: connect.GetConnectionId(),
 		GatewayId:    gatewayID,

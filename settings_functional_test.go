@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	testDir         = "testdata"
 	testDatabaseURL = "postgres://localhost:5432/ocpp"
 	testCertFile    = "testdata/cert.pem"
 	testKeyFile     = "testdata/key.pem"
@@ -63,6 +64,8 @@ func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
 		StationListenAddress: "",
 		TLSCertFile:          certFile,
 		TLSKeyFile:           keyFile,
+		TLSCertDir:           "",
+		StationDomain:        "",
 		StationCAFile:        caFile,
 		LogLevel:             slog.LevelInfo,
 	}
@@ -108,6 +111,8 @@ func TestLoadSettings_AllSet(t *testing.T) {
 		ocppgateway.EnvStationListenAddress: ":9443",
 		ocppgateway.EnvTLSCertFile:          testCertFile,
 		ocppgateway.EnvTLSKeyFile:           testKeyFile,
+		ocppgateway.EnvTLSCertDir:           testDir,
+		ocppgateway.EnvStationDomain:        "Example.com",
 		ocppgateway.EnvStationCAFile:        testCertFile,
 		ocppgateway.EnvLogLevel:             "DEBUG",
 	}))
@@ -123,6 +128,8 @@ func TestLoadSettings_AllSet(t *testing.T) {
 		StationListenAddress: ":9443",
 		TLSCertFile:          testCertFile,
 		TLSKeyFile:           testKeyFile,
+		TLSCertDir:           testDir,
+		StationDomain:        "example.com",
 		StationCAFile:        testCertFile,
 		LogLevel:             slog.LevelDebug,
 	}
@@ -245,6 +252,34 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 	})
 }
 
+func TestLoadSettings_InvalidOperators(t *testing.T) {
+	t.Parallel()
+
+	checkInvalid(t, []invalidCase{
+		{
+			name: "certificate folder without TLS",
+			values: map[string]string{
+				ocppgateway.EnvDatabaseURL: testDatabaseURL,
+				ocppgateway.EnvTLSCertDir:  testDir,
+			},
+			want: []string{
+				"OCPP_TLS_CERT_DIR: needs OCPP_TLS_CERT_FILE and " +
+					"OCPP_TLS_KEY_FILE",
+			},
+		},
+		{
+			name: "station domain",
+			values: map[string]string{
+				ocppgateway.EnvDatabaseURL:   testDatabaseURL,
+				ocppgateway.EnvStationDomain: "*.example.com",
+			},
+			want: []string{
+				`OCPP_STATION_DOMAIN: "*.example.com" is not a domain name`,
+			},
+		},
+	})
+}
+
 // checkInvalid runs LoadSettings on each case and checks that the error
 // wraps ErrInvalidSettings, holds every wanted text and shows no password.
 func checkInvalid(t *testing.T, cases []invalidCase) {
@@ -281,7 +316,8 @@ func checkInvalidError(t *testing.T, err error, want []string) {
 func TestSettings_TLSConfig_Off(t *testing.T) {
 	t.Parallel()
 
-	config, err := tlsSettings("", "", "").TLSConfig()
+	config, err := tlsSettings("", "", "").
+		TLSConfig(slog.Default())
 	if config != nil || err != nil {
 		t.Fatalf("TLSConfig = %v, %v; want nil, nil", config, err)
 	}
@@ -292,7 +328,8 @@ func TestSettings_TLSConfig_Off(t *testing.T) {
 func TestSettings_TLSConfig_ServerCertificate(t *testing.T) {
 	t.Parallel()
 
-	config, err := tlsSettings(testCertFile, testKeyFile, "").TLSConfig()
+	config, err := tlsSettings(testCertFile, testKeyFile, "").
+		TLSConfig(slog.Default())
 	if err != nil {
 		t.Fatalf("TLSConfig: %v", err)
 	}
@@ -319,7 +356,7 @@ func TestSettings_TLSConfig_StationCA(t *testing.T) {
 
 	settings := tlsSettings(testCertFile, testKeyFile, testCertFile)
 
-	config, err := settings.TLSConfig()
+	config, err := settings.TLSConfig(slog.Default())
 	if err != nil {
 		t.Fatalf("TLSConfig: %v", err)
 	}
@@ -372,7 +409,7 @@ func TestSettings_TLSConfig_Errors(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		_, err := test.settings.TLSConfig()
+		_, err := test.settings.TLSConfig(slog.Default())
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: error = %v, want %q", test.name, err, test.want)
 		}

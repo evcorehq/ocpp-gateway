@@ -24,6 +24,21 @@ func TestStationKey_IgnoresCase(t *testing.T) {
 	}
 }
 
+// Two operators can use the same identity (docs/adr/0040 of evcorehq/ocpp).
+func TestStationID_NamesTheOperator(t *testing.T) {
+	t.Parallel()
+
+	if got := queue.StationID("energia-sur", station); got !=
+		"energia-sur/CP-1" {
+		t.Errorf("StationID = %q", got)
+	}
+
+	if queue.StationID("", station) !=
+		queue.StationID(queue.DefaultOperator, station) {
+		t.Error("an empty operator is not the default one")
+	}
+}
+
 func TestCheck_GatewayEndFillsNode(t *testing.T) {
 	t.Parallel()
 

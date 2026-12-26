@@ -20,9 +20,10 @@ restart or a deploy of the core does not drop a single station connection.
 
 The gateway moves OCPP-J text frames between each station and the core, and
 reads none of them. The two programs talk through a queue, keyed by the
-station identity. Each message on the queue is one message of the gateway
-contract: Connect, ConnectResult, Frame, Send, Closed and Close. PostgreSQL
-carries the queue by default; NATS JetStream or Kafka take over by setting.
+operator and the station identity. Each message on the queue is one message of
+the gateway contract: Connect, ConnectResult, Frame, Send, Closed and Close.
+PostgreSQL carries the queue by default; NATS JetStream or Kafka take over by
+setting.
 
 | It does | It never does, and who does |
 | --- | --- |
@@ -72,6 +73,8 @@ SIGINT or SIGTERM.
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
 | `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
 | `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
+| `OCPP_TLS_CERT_DIR` | No | Folder with the certificate chain and the key of each further host name: `<host name>.crt` and `<host name>.key`. It needs `OCPP_TLS_CERT_FILE`, which serves every other name |
+| `OCPP_STATION_DOMAIN` | No | Domain whose subdomains are the operators, for example `example.com`. Empty: every station belongs to the operator `default` |
 | `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA. Each certificate must be a CA |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info`, `warn` or `error`. Default `info` |
 | `OCPP_TELEMETRY_ENDPOINT` | No | Base URL of an OTLP/HTTP collector, for example `http://localhost:4318`. The gateway sends its traces, metrics and logs there. Empty: nothing is sent |
@@ -86,6 +89,15 @@ CSMS as its commonName (A00.FR.510). The gateway refuses to start with a
 certificate that breaks a rule. The whitepaper also asks for an
 organizationName (A00.FR.509). The gateway accepts a certificate without one,
 because many public CAs do not add it.
+
+Several operators can share one engine (ADR 0040 of `evcorehq/ocpp`). With
+`OCPP_STATION_DOMAIN=example.com`, the stations of the operator with the slug
+`energia-sur` connect to `wss://energia-sur.example.com/<identity>`. A host
+name outside the domain belongs to the operator `default`. Each operator needs
+a certificate for its exact host name, because a station refuses a wildcard
+certificate (A00.FR.412). Put it in `OCPP_TLS_CERT_DIR`. The gateway reads a
+new or changed file at the next connection, without a restart. When it cannot
+use a file, it logs a warning and keeps the last good certificate.
 
 One gateway serves one port, plain or TLS. For stations on security profile 0
 or 1 next to stations on profile 2, run two gateways on the same database. The

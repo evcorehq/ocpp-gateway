@@ -262,7 +262,7 @@ func serve(
 ) error {
 	logger := record.Logger()
 
-	tlsConfig, err := settings.TLSConfig()
+	tlsConfig, err := settings.TLSConfig(logger)
 	if err != nil {
 		return fmt.Errorf("station TLS: %w", err)
 	}
@@ -271,6 +271,7 @@ func serve(
 		Logger:         logger,
 		TracerProvider: record.TracerProvider(),
 		MeterProvider:  record.MeterProvider(),
+		StationDomain:  settings.StationDomain,
 		ConnectTimeout: relay.DefaultConnectTimeout,
 		ReadLimit:      defaultReadLimit,
 	})

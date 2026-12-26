@@ -12,9 +12,20 @@ with the section names of Conventional Changelog. The project follows
 
 - `relay.Options.OnError` is gone. Set `relay.Options.Logger`: the relay logs
   each problem with the trace of its message.
+- `Settings.TLSConfig` takes a logger, for the certificates that it reads while
+  the gateway runs.
+- The queue names a station by its operator and its identity. Both ends must use
+  the new `queue.StationID` for `Message.StationID`, `LockStation` and
+  `Backlog`.
 
 ### Features
 
+- One gateway can serve several operators (ADR 0040 of `evcorehq/ocpp`). With
+  `OCPP_STATION_DOMAIN`, the subdomain that a station connects to is the slug of
+  its operator. Without it, every station belongs to the operator `default`.
+- `OCPP_TLS_CERT_DIR` names a folder with a certificate for each host name. The
+  gateway reads a new or changed certificate without a restart.
+- Traces and log lines of a station name its operator.
 - The gateway records its traces, metrics and logs with OpenTelemetry and
   sends them to the OTLP/HTTP collector of `OCPP_TELEMETRY_ENDPOINT` (ADR 0037
   of `evcorehq/ocpp`). It logs each station that connects, is refused or

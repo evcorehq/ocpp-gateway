@@ -1,0 +1,200 @@
+package ocppgateway
+
+import (
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/evcorehq/ocpp-gateway/internal/hostname"
+	"github.com/evcorehq/ocppsecurity"
+)
+
+// The endings of the files in Settings.TLSCertDir.
+const (
+	certExtension = ".crt"
+	keyExtension  = ".key"
+)
+
+// fileState tells whether a file changed since the gateway read it.
+type fileState struct {
+	modified time.Time
+	size     int64
+}
+
+// hostFiles is the state of the certificate and key file of one host name.
+type hostFiles struct {
+	certificate fileState
+	key         fileState
+}
+
+// hostCertificate is what the gateway last read for one host name. config
+// is nil when no version of the files was usable yet.
+type hostCertificate struct {
+	config *tls.Config
+	files  hostFiles
+}
+
+// certificateDir gives each station the certificate of the host name that it
+// connects to. A station refuses a certificate whose commonName is not that
+// name (OCPP 1.6 Security Whitepaper, A00.FR.308 and A00.FR.412).
+//
+// It looks at the files at each handshake, so a new or renewed certificate
+// needs no restart.
+type certificateDir struct {
+	base   *tls.Config
+	logger *slog.Logger
+	hosts  map[string]*hostCertificate
+	path   string
+	mu     sync.Mutex
+}
+
+// newCertificateDir returns the certificates of the folder path. base is the
+// configuration for every other host name.
+func newCertificateDir(
+	path string, base *tls.Config, logger *slog.Logger,
+) (*certificateDir, error) {
+	_, err := os.ReadDir(path)
+	if err != nil {
+		return nil, fmt.Errorf("read certificate folder: %w", err)
+	}
+
+	return &certificateDir{
+		base:   base,
+		logger: logger,
+		hosts:  make(map[string]*hostCertificate),
+		path:   path,
+		mu:     sync.Mutex{},
+	}, nil
+}
+
+// configFor is the GetConfigForClient of the station listener. It returns nil,
+// which means the base configuration, when the folder has no usable
+// certificate for the host name of the handshake.
+//
+// The host name comes from the network, so it becomes part of a file name
+// only when it is valid.
+func (d *certificateDir) configFor(
+	hello *tls.ClientHelloInfo,
+) (*tls.Config, error) {
+	host := strings.ToLower(hello.ServerName)
+	if !hostname.Valid(host) {
+		return nil, nil //nolint:nilnil // crypto/tls uses the base then.
+	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	files, err := d.state(host)
+	if errors.Is(err, fs.ErrNotExist) {
+		delete(d.hosts, host)
+
+		return nil, nil //nolint:nilnil // crypto/tls uses the base then.
+	}
+
+	if err != nil {
+		d.warn(hello, host, err)
+
+		return nil, nil //nolint:nilnil // crypto/tls uses the base then.
+	}
+
+	known := d.hosts[host]
+	if known == nil {
+		known = new(hostCertificate)
+		d.hosts[host] = known
+	}
+
+	if known.files == files {
+		return known.config, nil
+	}
+
+	// A renewal writes two files, one after the other. Until both match, the
+	// old certificate stays in use.
+	known.files = files
+
+	config, err := d.load(host)
+	if err != nil {
+		d.warn(hello, host, err)
+
+		return known.config, nil
+	}
+
+	known.config = config
+
+	return config, nil
+}
+
+// warn logs that the certificate of host is not usable. The gateway goes on:
+// the stations of the other host names do not depend on it.
+func (d *certificateDir) warn(
+	hello *tls.ClientHelloInfo, host string, err error,
+) {
+	d.logger.WarnContext(hello.Context(), "cannot use the certificate",
+		"host", host, "error", err)
+}
+
+// state returns the state of the files of host.
+func (d *certificateDir) state(host string) (hostFiles, error) {
+	certificate, certErr := os.Stat(d.file(host, certExtension))
+	key, keyErr := os.Stat(d.file(host, keyExtension))
+
+	err := errors.Join(certErr, keyErr)
+	if err != nil {
+		return hostFiles{}, err
+	}
+
+	return hostFiles{
+		certificate: fileState{
+			modified: certificate.ModTime(), size: certificate.Size(),
+		},
+		key: fileState{modified: key.ModTime(), size: key.Size()},
+	}, nil
+}
+
+// load reads the certificate of host. The rules for the stations stay the ones
+// of the base configuration.
+func (d *certificateDir) load(host string) (*tls.Config, error) {
+	config, err := serverConfig(
+		d.file(host, certExtension), d.file(host, keyExtension),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	config.ClientCAs = d.base.ClientCAs
+	config.ClientAuth = d.base.ClientAuth
+
+	return config, nil
+}
+
+// file returns the name of the file of host that ends in extension.
+func (d *certificateDir) file(host, extension string) string {
+	return filepath.Join(d.path, host+extension)
+}
+
+// serverConfig reads the certificate and key files into a configuration that
+// follows the OCPP 1.6 Security Whitepaper.
+func serverConfig(certFile, keyFile string) (*tls.Config, error) {
+	//nolint:gosec // The settings name the file.
+	certificates, certErr := os.ReadFile(certFile)
+	//nolint:gosec // The settings name the file.
+	keys, keyErr := os.ReadFile(keyFile)
+
+	err := errors.Join(certErr, keyErr)
+	if err != nil {
+		return nil, fmt.Errorf(certificateFailed, err)
+	}
+
+	config, err := ocppsecurity.ServerConfig(certificates, keys)
+	if err != nil {
+		return nil, fmt.Errorf(certificateFailed, err)
+	}
+
+	return config, nil
+}

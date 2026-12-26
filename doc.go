@@ -8,12 +8,12 @@
 // OCPP session. The core does all of that.
 //
 // The two programs always run apart and talk through a queue, keyed by the
-// station identity. Every message on the queue is one message of the gateway
-// contract: Connect, ConnectResult, Frame, Send, Closed and Close. Package
-// queue is that port, shared by the gateway and the core; queue/memory and
-// queue/postgres are its in-memory and PostgreSQL backends. PostgreSQL
-// carries the queue by default; NATS JetStream or Kafka take over when
-// [Settings.QueueURL] is set.
+// operator and the identity of the station. Every message on the queue is one
+// message of the gateway contract: Connect, ConnectResult, Frame, Send, Closed
+// and Close. Package queue is that port, shared by the gateway and the core;
+// queue/memory and queue/postgres are its in-memory and PostgreSQL backends.
+// PostgreSQL carries the queue by default; NATS JetStream or Kafka take over
+// when [Settings.QueueURL] is set.
 //
 // # Settings
 //
@@ -26,6 +26,8 @@
 //	OCPP_STATION_LISTEN_ADDRESS  Where stations connect. Default ":9000".
 //	OCPP_TLS_CERT_FILE           PEM certificate chains. Turns on wss.
 //	OCPP_TLS_KEY_FILE            PEM private key of each one.
+//	OCPP_TLS_CERT_DIR            Folder with a certificate per host name.
+//	OCPP_STATION_DOMAIN          Domain whose subdomains are the operators.
 //	OCPP_STATION_CA_FILE         PEM bundle of trusted station CAs.
 //	OCPP_LOG_LEVEL               debug, info, warn or error. Default info.
 //	OCPP_TELEMETRY_ENDPOINT      Base URL of an OTLP/HTTP collector. Optional.

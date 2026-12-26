@@ -8,6 +8,15 @@
 // publishes. It never parses an OCPP message and never decides whether a
 // station may connect.
 //
+// # Operators
+//
+// Several operators can share one engine, and two of them can use the same
+// station identity (ADR 0040). The host name of the request names the operator:
+// with [Options.StationDomain] "example.com", a station of the operator with
+// the slug "energia-sur" connects to energia-sur.example.com. A host name
+// outside the domain belongs to the operator "default". A deeper name below
+// the domain gives 404. The core refuses an operator that does not exist.
+//
 // # Connections
 //
 // For each WebSocket upgrade the relay gives the socket a new connection id
@@ -29,9 +38,10 @@
 // A connection id is never reused. The relay drops a message from the core
 // whose connection id names a socket that is already closed.
 //
-// Every message to the core carries the station id, the connection id,
-// the gateway node and the agreed subprotocol, so a core without a record
-// of the station rebuilds the link from any message (ADR 0030 section 4).
+// Every message to the core carries the slug of the operator, the station id,
+// the connection id, the gateway node and the agreed subprotocol, so a core
+// without a record of the station rebuilds the link from any message (ADR 0030
+// section 4).
 // A Frame also carries the time the relay read it.
 //
 // # Recovery
