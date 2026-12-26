@@ -11,14 +11,18 @@ import (
 
 const (
 	longestLabel = 63
-	letter       = "a"
+	// lastLabel fills a name with three longest labels up to 253
+	// characters.
+	lastLabel = 61
+	letter    = "a"
 )
 
 func TestValid(t *testing.T) {
 	t.Parallel()
 
 	label := strings.Repeat(letter, longestLabel)
-	longest := strings.Join([]string{label, label, label, label[2:]}, ".")
+	last := strings.Repeat(letter, lastLabel)
+	longest := strings.Join([]string{label, label, label, last}, ".")
 
 	for name, want := range map[string]bool{
 		"energia-sur.example.com": true,

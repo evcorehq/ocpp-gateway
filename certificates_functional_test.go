@@ -22,6 +22,10 @@ import (
 )
 
 const (
+	// The ends of the file names of a certificate.
+	certExtension = ".crt"
+	keyExtension  = ".key"
+
 	hostA       = "energia-sur.example.com"
 	hostB       = "norte-2.example.com"
 	baseHost    = "localhost"
@@ -186,8 +190,8 @@ func TestCertificateDir_ByHostName(t *testing.T) {
 
 	for _, host := range []string{hostA, hostB} {
 		files := certificate(t, host, firstSerial)
-		folder.write(t, host+".crt", files.chain)
-		folder.write(t, host+".key", files.key)
+		folder.write(t, host+certExtension, files.chain)
+		folder.write(t, host+keyExtension, files.key)
 	}
 
 	folder.wantServed(t, hostA, hostA, firstSerial)
@@ -205,12 +209,12 @@ func TestCertificateDir_Renewal(t *testing.T) {
 
 	folder := newCertFolder(t)
 	files := certificate(t, hostA, firstSerial)
-	folder.write(t, hostA+".crt", files.chain)
-	folder.write(t, hostA+".key", files.key)
+	folder.write(t, hostA+certExtension, files.chain)
+	folder.write(t, hostA+keyExtension, files.key)
 	folder.wantServed(t, hostA, hostA, firstSerial)
 
 	files = certificate(t, hostA, nextSerial)
-	folder.write(t, hostA+".crt", files.chain)
+	folder.write(t, hostA+certExtension, files.chain)
 	folder.wantServed(t, hostA, hostA, firstSerial)
 	folder.wantServed(t, hostA, hostA, firstSerial)
 
@@ -218,10 +222,10 @@ func TestCertificateDir_Renewal(t *testing.T) {
 		t.Errorf("%d warnings, want one for each change", got)
 	}
 
-	folder.write(t, hostA+".key", files.key)
+	folder.write(t, hostA+keyExtension, files.key)
 	folder.wantServed(t, hostA, hostA, nextSerial)
 
-	err := os.Remove(filepath.Join(folder.path, hostA+".crt"))
+	err := os.Remove(filepath.Join(folder.path, hostA+certExtension))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,8 +239,8 @@ func TestCertificateDir_KeepsTheStationCAs(t *testing.T) {
 
 	folder := newCertFolder(t)
 	files := certificate(t, hostA, firstSerial)
-	folder.write(t, hostA+".crt", files.chain)
-	folder.write(t, hostA+".key", files.key)
+	folder.write(t, hostA+certExtension, files.chain)
+	folder.write(t, hostA+keyExtension, files.key)
 
 	//nolint:exhaustruct_v5 // Only the host name matters.
 	config, err := folder.config.GetConfigForClient(
