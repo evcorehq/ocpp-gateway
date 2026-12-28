@@ -10,6 +10,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- `scripts/release.sh` stops when the Full tests workflow did not pass for the
+  files that it releases.
 - CI and the Weekly workflow run the tests on the latest stable Go only. The
   other CI jobs still compile the module with the minimum version in `go.mod`.
 - CI runs the short checks in one job. The Weekly workflow runs on Sundays and on
