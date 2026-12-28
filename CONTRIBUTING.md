@@ -90,8 +90,8 @@ tag is signed and annotated.
 
 1. Move the `Unreleased` lines of `CHANGELOG.md` to a new section for the
    version, on a branch named `release/vX.Y.Z`. A push to that branch starts
-   the Weekly workflow. Open a pull request, and merge it when CI and Weekly
-   pass.
+   the Full tests workflow. Open a pull request, and merge it when CI and
+   Full tests pass.
 2. Run `make release-check` on `main` and check the suggested version.
 3. Run `scripts/release.sh vX.Y.Z` on an up-to-date `main`. The script checks
    the tree, finds the `CHANGELOG.md` section of the version, runs
