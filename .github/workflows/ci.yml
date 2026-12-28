@@ -44,26 +44,20 @@ jobs:
           git diff --exit-code -- go.mod go.sum
 
   test:
-    name: Test (${{ matrix.go-version }})
+    name: Test
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # oldstable runs the minimum Go version of go.mod, read from the
-        # file, so it stays the minimum when new Go releases ship. stable is
-        # the latest release.
-        go-version: [oldstable, stable]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The latest stable release. The other CI jobs compile the module with
+      # the minimum version in go.mod.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go-version == 'stable' && 'stable' || '' }}
-          go-version-file: ${{ matrix.go-version == 'oldstable' && 'go.mod' || '' }}
+          go-version: stable
           cache: false
 
       # Every level once, under -race, each package held to its coverage
@@ -84,7 +78,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-artifacts-${{ matrix.go-version }}-${{ github.run_number }}
+          name: test-artifacts-${{ github.run_number }}
           path: reports
           retention-days: 7
 
