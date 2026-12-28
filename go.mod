@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocppapi v0.3.1-0.20261228172828-bd3cc138db1b
-	github.com/evcorehq/ocppqueue v0.0.0-20261228160113-3c47c633f6c2
+	github.com/evcorehq/ocppapi v0.4.0
+	github.com/evcorehq/ocppqueue v0.1.0
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/ocppws v0.3.0
 	github.com/testcontainers/testcontainers-go v0.45.0
