@@ -20,208 +20,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  module:
-    name: Module hygiene
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Download and verify modules
-        run: go mod download && go mod verify
-
-      - name: Check go mod tidy
-        run: |
-          go mod tidy
-          git diff --exit-code -- go.mod go.sum
-
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The latest stable release. The other CI jobs compile the module with
-      # the minimum version in go.mod.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
-          cache: false
-
-      # Every level once, under -race, each package held to its coverage
-      # floor (docs/testing.md section 8). Integration tests need Docker,
-      # which the runner has. The profile goes to reports/coverage.out.
-      - name: Run every test level with coverage
-        run: make test-coverage
-
-      - name: Coverage summary
-        run: go tool cover -func=reports/coverage.out
-
-      - name: Annotate coverage total
-        run: |
-          total="$(go tool cover -func=reports/coverage.out | tail -n 1 | awk '{print $NF}')"
-          echo "::notice::Total coverage: ${total}"
-
-      - name: Upload test artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-artifacts-${{ github.run_number }}
-          path: reports
-          retention-days: 7
-
-  golangci-lint:
-    name: golangci-lint
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Create reports directory
-        run: mkdir -p reports
-
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
-        with:
-          # Pinned, so a new release cannot break CI on a push that changed
-          # nothing. Update it on purpose.
-          version: v2.15.0
-          # A plain build holds the unit, functional and integration test
-          # files, so every test level is linted. golangci.yml enables
-          # staticcheck, so it has no job of its own.
-          args: --config golangci.yml --timeout=5m ./...
-
-      - name: Annotate lint findings
-        if: always()
-        run: |
-          if [[ -f reports/golangci-lint.txt ]]; then
-            grep -E '^[^:]+:[0-9]+(:[0-9]+)?:' reports/golangci-lint.txt \
-              | bash scripts/annotate-go-diagnostics.sh error || true
-          fi
-
-      - name: Print lint report
-        if: always()
-        run: cat reports/golangci-lint.txt || true
-
-      - name: Upload lint artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: golangci-lint-artifacts-${{ github.run_number }}
-          include-hidden-files: true
-          path: reports/
-
-  vet:
-    name: go vet
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Create reports directory
-        run: mkdir -p reports
-
-      - name: Run go vet
-        run: |
-          set -o pipefail
-          go vet ./... 2>&1 | tee reports/vet.txt | bash scripts/annotate-go-diagnostics.sh error
-
-      # int has 32 bits on 386, so this step catches code that does not
-      # compile there, such as an int constant above math.MaxInt32.
-      - name: Run go vet for 32-bit (GOARCH=386)
-        run: |
-          set -o pipefail
-          GOARCH=386 go vet ./... 2>&1 | tee reports/vet-386.txt | bash scripts/annotate-go-diagnostics.sh error
-
-      # Each test file belongs to one test level (docs/testing.md
-      # section 4).
-      - name: Check test levels
-        run: make lint-levels
-
-      - name: Upload vet artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: govet-artifacts-${{ github.run_number }}
-          include-hidden-files: true
-          path: reports/
-
-  scripts:
-    name: Script tests
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # bats runs the tests beside the shell scripts (scripts/*.bats). The
-      # version is pinned, so a new release cannot break CI.
-      - name: Install bats
-        run: sudo npm install --global bats@1.13.0
-
-      - name: Run the script tests
-        run: make test-scripts
-
-  docs:
-    name: Docs smoke
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: List packages
-        run: go list ./...
-
-      - name: Run example tests
-        run: go test -mod=readonly -run '^Example' ./...
-
-      # markdownlint-cli runs with npx, at the version that the Makefile pins.
-      - name: Lint Markdown
-        run: make lint-md
-
-      # The README of each package comes from its Go comments and examples.
-      - name: Check package READMEs
-        run: make lint-readmes
-
-  apidiff:
-    name: API diff
+  # The short checks share one runner, because each job waits for its own.
+  # A failed check does not stop the ones after it.
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -240,10 +42,70 @@ jobs:
       - name: Create reports directory
         run: mkdir -p reports
 
+      - name: Download and verify modules
+        if: ${{ !cancelled() }}
+        run: go mod download && go mod verify
+
+      - name: Check go mod tidy
+        if: ${{ !cancelled() }}
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Run go vet
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          go vet ./... 2>&1 | tee reports/vet.txt | bash scripts/annotate-go-diagnostics.sh error
+
+      # int has 32 bits on 386, so this step catches code that does not
+      # compile there, such as an int constant above math.MaxInt32.
+      - name: Run go vet for 32-bit (GOARCH=386)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          GOARCH=386 go vet ./... 2>&1 | tee reports/vet-386.txt | bash scripts/annotate-go-diagnostics.sh error
+
+      # Each test file belongs to one test level (docs/testing.md
+      # section 4).
+      - name: Check test levels
+        if: ${{ !cancelled() }}
+        run: make lint-levels
+
+      # bats runs the tests beside the shell scripts (scripts/*.bats). The
+      # version is pinned, so a new release cannot break CI.
+      - name: Install bats
+        if: ${{ !cancelled() }}
+        run: sudo npm install --global bats@1.13.0
+
+      - name: Run the script tests
+        if: ${{ !cancelled() }}
+        run: make test-scripts
+
+      - name: List packages
+        if: ${{ !cancelled() }}
+        run: go list ./...
+
+      - name: Run example tests
+        if: ${{ !cancelled() }}
+        run: go test -mod=readonly -run '^Example' ./...
+
+      # markdownlint-cli runs with npx, at the version that the Makefile pins.
+      - name: Lint Markdown
+        if: ${{ !cancelled() }}
+        run: make lint-md
+
+      # The README of each package comes from its Go comments and examples.
+      - name: Check package READMEs
+        if: ${{ !cancelled() }}
+        run: make lint-readmes
+
       - name: Install apidiff
+        if: ${{ !cancelled() }}
         run: go install golang.org/x/exp/cmd/apidiff@v0.0.0-20261128033645-f63ec7c7eed0
 
-      - name: Compare against the base commit
+      - name: API diff
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -354,21 +216,98 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  required:
-    name: Required checks
-    if: always()
+      - name: Upload check artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-artifacts-${{ github.run_number }}
+          include-hidden-files: true
+          path: reports/
+
+  test:
+    name: Test
     runs-on: ubuntu-latest
-    permissions: {}
-    needs:
-      - module
-      - test
-      - golangci-lint
-      - vet
-      - scripts
-      - docs
-      - apidiff
+    permissions:
+      contents: read
     steps:
-      - name: Verify all checks passed
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The latest stable release. The other CI jobs compile the module with
+      # the minimum version in go.mod.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      # Every level once, under -race, each package held to its coverage
+      # floor (docs/testing.md section 8). Integration tests need Docker,
+      # which the runner has. The profile goes to reports/coverage.out.
+      - name: Run every test level with coverage
+        run: make test-coverage
+
+      - name: Coverage summary
+        run: go tool cover -func=reports/coverage.out
+
+      - name: Annotate coverage total
         run: |
-          results='${{ toJSON(needs.*.result) }}'
-          echo "${results}" | jq -e 'all(. == "success" or . == "skipped")' > /dev/null
+          total="$(go tool cover -func=reports/coverage.out | tail -n 1 | awk '{print $NF}')"
+          echo "::notice::Total coverage: ${total}"
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-artifacts-${{ github.run_number }}
+          path: reports
+          retention-days: 7
+
+  golangci-lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Create reports directory
+        run: mkdir -p reports
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          # Pinned, so a new release cannot break CI on a push that changed
+          # nothing. Update it on purpose.
+          version: v2.15.0
+          # A plain build holds the unit, functional and integration test
+          # files, so every test level is linted. golangci.yml enables
+          # staticcheck, so it has no job of its own.
+          args: --config golangci.yml --timeout=5m ./...
+
+      - name: Annotate lint findings
+        if: always()
+        run: |
+          if [[ -f reports/golangci-lint.txt ]]; then
+            grep -E '^[^:]+:[0-9]+(:[0-9]+)?:' reports/golangci-lint.txt \
+              | bash scripts/annotate-go-diagnostics.sh error || true
+          fi
+
+      - name: Print lint report
+        if: always()
+        run: cat reports/golangci-lint.txt || true
+
+      - name: Upload lint artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golangci-lint-artifacts-${{ github.run_number }}
+          include-hidden-files: true
+          path: reports/

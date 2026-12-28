@@ -1,12 +1,13 @@
 name: Weekly
 
-# The weekly suites run on main and on schedule, not on every branch push.
-# Pull requests get the same tests from the CI workflow.
+# The long suites run every Sunday and before each release, not on each merge
+# to main. Prepare a release on a branch named release/vX.Y.Z: each push to it
+# starts this workflow. Merge the branch when this workflow passes.
 on:
   workflow_dispatch:
   push:
     branches:
-      - main
+      - "release/**"
   schedule:
     - cron: "0 6 * * 0" # 06:00 UTC weekly (Sunday)
 

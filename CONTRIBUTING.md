@@ -53,7 +53,7 @@ Testcontainers starts, so they need Docker and no server of your own.
 
 ## API changes
 
-The "API diff" job of CI compares the exported API of every pull request with
+The "Checks" job of CI compares the exported API of every pull request with
 its base commit. An incompatible change fails the job, unless a commit of the
 pull request declares it breaking, in the Conventional Commits form
 (`type!:` in the subject or a `BREAKING CHANGE:` footer). The module path has
@@ -89,7 +89,9 @@ Only the maintainer releases, from a machine with GPG set up, because every
 tag is signed and annotated.
 
 1. Move the `Unreleased` lines of `CHANGELOG.md` to a new section for the
-   version, in a pull request, and merge it.
+   version, on a branch named `release/vX.Y.Z`. A push to that branch starts
+   the Weekly workflow. Open a pull request, and merge it when CI and Weekly
+   pass.
 2. Run `make release-check` on `main` and check the suggested version.
 3. Run `scripts/release.sh vX.Y.Z` on an up-to-date `main`. The script checks
    the tree, finds the `CHANGELOG.md` section of the version, runs
