@@ -11,6 +11,7 @@ release with notes extracted from CHANGELOG.md.
 Requirements:
 - Clean git working tree
 - On branch 'main' and up-to-date with origin/main
+- A successful Full tests run for the files of that commit
 - GPG configured for signed tags (git tag -s)
 - GitHub CLI authenticated (gh auth login)
 EOF
@@ -80,6 +81,23 @@ trap 'rm -f "${tmp_notes}"' EXIT
 
 if ! bash scripts/release-notes.sh "${tag}" >"${tmp_notes}"; then
   echo "CHANGELOG.md section for '${tag}' not found" >&2
+  exit 1
+fi
+
+# The Full tests workflow runs the long suites: macOS, Windows, and the fuzz
+# targets and benchmarks if there are any. It passed on the release branch, and
+# the merge gave those files a new commit, so compare the files (the Git tree),
+# not the commit.
+if ! full_test_trees="$(gh api \
+  "repos/{owner}/{repo}/actions/workflows/full-tests.yml/runs?status=success&per_page=100" \
+  --jq '.workflow_runs[].head_commit.tree_id')"; then
+  echo "cannot read the Full tests runs from GitHub" >&2
+  exit 1
+fi
+if ! grep -qxF "$(git rev-parse 'HEAD^{tree}')" <<<"${full_test_trees}"; then
+  echo "no successful Full tests run for the files of ${head_sha}" >&2
+  echo "start one with: gh workflow run full-tests.yml --ref main" >&2
+  echo "release when it passes" >&2
   exit 1
 fi
 

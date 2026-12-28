@@ -16,7 +16,9 @@ setup() {
 
   # gh: "release view" succeeds when ${STATE}/release exists, or from the
   # call number in ${STATE}/view-ok-from on. "release create" is logged
-  # with the notes it was given.
+  # with the notes it was given. "api" prints the trees that Full tests
+  # passed for: those in ${STATE}/full-test-trees, or the tree of HEAD without
+  # that file. It fails when ${STATE}/api-fails exists.
   cat > "${FAKEBIN}/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >> "${LOG}"
@@ -31,6 +33,17 @@ if [[ "$1 $2" == "release view" ]]; then
     exit 0
   fi
   exit 1
+fi
+if [[ "$1" == "api" ]]; then
+  if [[ -e "${STATE}/api-fails" ]]; then
+    exit 1
+  fi
+  if [[ -e "${STATE}/full-test-trees" ]]; then
+    cat "${STATE}/full-test-trees"
+  else
+    git rev-parse 'HEAD^{tree}'
+  fi
+  exit 0
 fi
 if [[ "$1 $2" == "release create" ]]; then
   while [[ $# -gt 0 ]]; do
@@ -194,6 +207,53 @@ release() {
   [[ "${output}" == *"CHANGELOG.md section for 'v3.0.0' not found"* ]]
   run grep -q '^make' "${LOG}"
   [ "${status}" -ne 0 ]
+}
+
+@test "a commit that Full tests did not pass for stops the release" {
+  # Full tests passed for the first commit. Another change went into main.
+  git rev-parse 'HEAD^{tree}' > "${STATE}/full-test-trees"
+  echo change > file
+  git add file
+  git commit --quiet -m "fix: a later change"
+  git push --quiet origin main
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"no successful Full tests run"* ]]
+  [[ "${output}" == *"gh workflow run full-tests.yml --ref main"* ]]
+  [ -z "$(git tag --list)" ]
+  run grep -q '^make' "${LOG}"
+  [ "${status}" -ne 0 ]
+}
+
+@test "no successful Full tests run at all stops the release" {
+  : > "${STATE}/full-test-trees"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"no successful Full tests run"* ]]
+}
+
+@test "a Full tests run of another commit with the same files is enough" {
+  # A merge gives the release branch a new commit on main with the same tree.
+  git rev-parse 'HEAD^{tree}' > "${STATE}/full-test-trees"
+  git commit --quiet --allow-empty -m "chore: same files"
+  git push --quiet origin main
+  release v1.2.0
+  [ "${status}" -eq 0 ]
+  [ "$(git -C "${ORIGIN}" cat-file -t v1.2.0)" = "tag" ]
+}
+
+@test "Full tests runs that GitHub does not list stop the release" {
+  : > "${STATE}/api-fails"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"cannot read the Full tests runs"* ]]
+  [ -z "$(git tag --list)" ]
+}
+
+@test "the workflow that the script asks for exists" {
+  workflow="$(sed -n 's|.*/workflows/\([^/]*\)/runs.*|\1|p' "${BATS_TEST_DIRNAME}/release.sh")"
+  [ -n "${workflow}" ]
+  [ -f "${BATS_TEST_DIRNAME}/../.github/workflows/${workflow}" ]
 }
 
 @test "failing quality gates stop the release before the tag" {
