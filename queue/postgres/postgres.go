@@ -7,6 +7,20 @@
 // (ADR 0031 of evcorehq/ocpp); any tool that reads files named
 // NNNN_name.up.sql can run them too.
 //
+// # Getting started
+//
+// Run the files of [Migrations] on the database first. Then each program opens
+// its own end, and uses it through the interfaces of package queue:
+//
+//	database, err := sql.Open("pgx", os.Getenv("OCPP_DATABASE_URL"))
+//	// ...
+//	core := postgres.NewCore(database) // in the core
+//
+//	gateway, err := postgres.NewGateway(database, "gateway-a") // in a gateway
+//
+// The example of package queue shows a message in each direction. It uses the
+// in-memory backend, and works the same with this one.
+//
 // # How it keeps the rules
 //
 //   - Order. Every message gets the next value of an identity column, its

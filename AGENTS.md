@@ -104,6 +104,8 @@ The `Makefile` is the same in every Go repository of the engine.
 | `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
 | `make lint-levels` | The test-levels check alone (docs/testing.md section 4) |
 | `make lint-md` | markdownlint on every Markdown file. It fails on any finding |
+| `make readmes` | Write the README of each package inside the module from its Go comments and examples |
+| `make lint-readmes` | Check that those READMEs are up to date |
 | `make format` | Format the code |
 | `make api-diff` | Exported API changes compared with `origin/main` |
 | `make release-check` | Exported API changes since the latest release, and the suggested next version |
@@ -135,6 +137,9 @@ The `Makefile` is the same in every Go repository of the engine.
 - **Definition of done.** A change updates the tests, examples, godoc,
   `doc.go`, README and a line under `Unreleased` in `CHANGELOG.md`, in the
   same pull request.
+- **Package READMEs.** `make readmes` writes the README of every package
+  below the module root. Change the package comment or the example, not the
+  README.
 - **Open points.** When the plan leaves a point open that changes an API,
   stored data or a certification result, write your reading as "Proposal"
   in the ADR or pull request. Do not settle it alone.

@@ -222,6 +222,10 @@ jobs:
       - name: Lint Markdown
         run: make lint-md
 
+      # The README of each package comes from its Go comments and examples.
+      - name: Check package READMEs
+        run: make lint-readmes
+
   apidiff:
     name: API diff
     runs-on: ubuntu-latest

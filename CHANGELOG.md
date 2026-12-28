@@ -8,6 +8,13 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- Each package has a README with its overview, an example and an index.
+  `make readmes` writes them from the Go doc comments, and CI checks them.
+- New examples for `queue/memory` and `telemetry`, and a "Getting started"
+  section for `queue/postgres`.
+
 ### Build System
 
 - Dependabot looks for new versions on the first day of every other month, at
