@@ -2,11 +2,11 @@
 // part of the gateway program.
 //
 // A [Relay] serves the station connections with ocppj-ws and moves every
-// text frame between the socket and the queue of package queue, unread. It
+// text frame between the socket and the queue, unread. It
 // speaks the gateway contract of ocppapi: it publishes Connect, Frame and
-// Closed, and it applies the ConnectResult, Send and Close that the core
-// publishes. It never parses an OCPP message and never decides whether a
-// station may connect.
+// Closed, and it applies the ConnectResult, FrameHandled, Send and Close that
+// the core publishes. It never parses an OCPP message and never decides
+// whether a station may connect.
 //
 // # Operators
 //
@@ -51,21 +51,25 @@
 // in order when it is back. While the queue itself is down, they wait in
 // memory and go out in order when it works again. The socket closes with
 // 1011 "core unavailable", and the station goes offline as the spec allows,
-// when the frames of the station that no core has taken reach one of these
-// limits:
+// when the frames of the station that the core is not done with reach one of
+// these limits:
 //
 //   - the oldest is 30 seconds old: the station's own CALL has timed out;
 //   - 16 frames wait: a station has one CALL in flight;
 //   - 2 MiB wait: two frames of the largest size.
 //
-// [Relay.Run] beats for the node every 10 seconds with a boot id that is
-// new for each process (ADR 0030 section 5). When no beat has reached the
+// Each Frame has a number, and the core ends it with FrameHandled. So the relay
+// counts these frames without a question to the queue.
+//
+// [Relay.Run] sends the heartbeat of the node every 10 seconds, with a boot id
+// that is new for each process (ADR 0030 section 5). The core answers to the
+// queue destination of that boot id. When no beat has reached the
 // queue for 20 seconds, the relay closes every socket with 1011 and the
 // stations connect again. The core closes the node's links at 30 seconds,
 // so the sockets are gone first and no frame of a closed link follows.
 //
 // The queue may deliver a message of the core twice. The relay writes it
-// to the socket once: it checks the sequence of each delivery.
+// to the socket once: it checks the id of each delivery.
 //
 // # Telemetry
 //

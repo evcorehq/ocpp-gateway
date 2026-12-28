@@ -89,8 +89,6 @@ true
 
 | Name | What it is |
 | --- | --- |
-| [`NewQueryTracer`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#NewQueryTracer) | NewQueryTracer returns the tracer to set on the pgx connection config. |
-| [`ObservePool`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#ObservePool) | ObservePool measures the connections of the pool of database: how many are used and how many are idle. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Config) | Config says who the program is and where its telemetry goes. |
 | [`Telemetry`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Telemetry) | Telemetry holds the providers of one program. |
 | [`Start`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Start) | Start sets up the logs, the traces and the metrics of the program. |

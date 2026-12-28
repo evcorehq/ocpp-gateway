@@ -8,6 +8,28 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- The gateway needs no database. The queue to the core runs on Redis or Valkey,
+  through [ocppqueue](https://github.com/evcorehq/ocppqueue). `OCPP_QUEUE_URL`
+  is required and takes `redis://` or `rediss://`. `OCPP_DATABASE_URL` and
+  `Settings.DatabaseURL` are gone. This version needs a core that uses the same
+  queue.
+- Packages `queue`, `queue/memory`, `queue/postgres` and `queue/queuetest` are
+  gone. Use `ocppqueue`.
+- `relay.New` takes an `ocppqueue.Queue`.
+- `telemetry.NewQueryTracer` and `telemetry.ObservePool` are gone: the gateway
+  sends no SQL.
+
+### Features
+
+- The relay counts the frames that the core is not done with by itself: each
+  Frame has a number, and the core answers it with FrameHandled. The limits of
+  ADR 0030 section 2 stay the same.
+- Each message to the core carries the boot id of the node, and the core answers
+  to that run of the node only. A node that starts again never gets a message
+  for a socket that is gone.
+
 ### Documentation
 
 - Each package has a README with its overview, its examples if it has any, and an

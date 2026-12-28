@@ -4,7 +4,6 @@ package telemetry_test
 
 import (
 	"bytes"
-	"database/sql"
 	"io"
 	"log/slog"
 	"maps"
@@ -18,7 +17,6 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/telemetry"
-	_ "github.com/jackc/pgx/v5/stdlib" // The driver of the pool.
 )
 
 const (
@@ -96,7 +94,7 @@ type outcome struct {
 }
 
 // record runs a program that sends its telemetry to fake: one span with a log
-// line, the pool of a database, and a stop.
+// line, and a stop.
 func record(t *testing.T, fake *collector) outcome {
 	t.Helper()
 
@@ -105,18 +103,6 @@ func record(t *testing.T, fake *collector) outcome {
 	program, err := telemetry.Start(
 		t.Context(), config(parse(t, fake.server.URL+"/otlp"), output),
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	database, err := sql.Open("pgx", "postgres://localhost/none")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = database.Close() }()
-
-	err = telemetry.ObservePool(program.MeterProvider(), database)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +150,7 @@ func TestStart_sendsEverySignal(t *testing.T) {
 
 	fake.want(t, tracesPath, serviceName, "v1.2.3", "node-1", spanName)
 	fake.want(t, metricsPath,
-		serviceName, "db.client.connection.count", "go.goroutine.count")
+		serviceName, "go.goroutine.count")
 	fake.want(t, logsPath, serviceName, logLine)
 
 	if strings.Contains(fake.bodies[logsPath], debugLine) {

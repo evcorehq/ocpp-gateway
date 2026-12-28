@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/evcorehq/ocpp-gateway/internal/hostname"
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocppapi/gateway"
 	ocppjws "github.com/evcorehq/ocppj-ws"
 )
 
@@ -18,7 +18,7 @@ import (
 // 1.6 section 3.2). The core decides whether the operator exists.
 func operator(host, domain string) (string, error) {
 	if domain == "" {
-		return queue.DefaultOperator, nil
+		return gateway.DefaultOperator, nil
 	}
 
 	name, _, err := net.SplitHostPort(host)
@@ -31,7 +31,7 @@ func operator(host, domain string) (string, error) {
 
 	slug, below := strings.CutSuffix(name, "."+domain)
 	if !below {
-		return queue.DefaultOperator, nil
+		return gateway.DefaultOperator, nil
 	}
 
 	if !hostname.ValidLabel(slug) {

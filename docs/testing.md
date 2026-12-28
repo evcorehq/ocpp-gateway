@@ -218,9 +218,9 @@ CI runs the same commands. Run `make check` before pushing.
 ## This repository
 
 - Category: engine program. Coverage floor: 70%; `cmd/ocpp-gateway` 50%.
-- Levels: unit and functional. No integration tests yet: the M0 skeleton
-  has no queue backend. No end-to-end tests here: `ocpp-conformance` runs
-  the Octane stories against the whole engine, the gateway included.
+- Levels: unit, functional and integration. No end-to-end tests here:
+  `ocpp-conformance` runs the Octane stories against the whole engine, the
+  gateway included.
 - Unit tests: `settings_internal_test.go` and `example_test.go`, on
   `LoadSettings` with a `getenv` function and no disk.
 - Functional tests: `settings_functional_test.go` reads the TLS files in
@@ -230,7 +230,5 @@ CI runs the same commands. Run `make check` before pushing.
   input it will parse (identity, subprotocols) is fuzzed in `ocppj-ws`.
 - Benchmarks: none yet. "Gateway frame routing to the core" is on the
   section 7.3 list: the change that adds the routing adds its benchmark.
-- Race tests: none yet. Owed when M1 adds the connection hub (one live
-  connection per station, newest connection wins) and the queue backends:
-  a race test of the hub, and integration tests of the PostgreSQL queue on
-  `testdb`, which brings the testcontainers-go ADR.
+- Integration tests: `relay/relay_integration_test.go` runs a restart of the
+  core on a Redis server in Docker. `ocppqueue` checks its drivers itself.

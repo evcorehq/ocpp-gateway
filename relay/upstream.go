@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppqueue"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/proto"
 )
 
 // The limits of ADR 0030 sections 2 and 5. They are fixed values, not
@@ -28,11 +29,14 @@ const (
 	// follow (ADR 0030 section 5).
 	beatEvery = 10 * time.Second
 	beatLimit = 20 * time.Second
-	// retryDelay is the pause before the relay tries a failed Publish,
-	// Receive or Beat again.
+	// beatTimeout bounds one beat, so a queue that hangs cannot move the
+	// close of the sockets past the 30 seconds of the core.
+	beatTimeout = 5 * time.Second
+	// retryDelay is the pause before the relay tries a failed Publish or
+	// Receive again.
 	retryDelay = time.Second
-	// watchEvery is how often the relay looks at the backlog of a station
-	// that has frames no core has taken yet.
+	// watchEvery is how often the relay looks at the age of the frames of a
+	// station.
 	watchEvery = time.Second
 )
 
@@ -65,7 +69,7 @@ func defaultLimits() limits {
 type pending struct {
 	at    time.Time
 	span  trace.Span
-	msg   queue.Message
+	msg   *gateway.CoreInput
 	final bool
 }
 
@@ -81,7 +85,7 @@ func hold(
 	msg.Traceparent = traceparent.FromContext(ctx)
 
 	conn.enqueue(pending{
-		at: time.Now(), span: span, msg: encode(conn, msg), final: final,
+		at: time.Now(), span: span, msg: stationInput(msg), final: final,
 	})
 }
 
@@ -100,13 +104,9 @@ func (r *Relay) publish(ctx context.Context, conn *connection) {
 // publish.
 func (r *Relay) publishNext(ctx context.Context, conn *connection) bool {
 	next := conn.next()
-
 	ctx = trace.ContextWithSpan(ctx, next.span)
-	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
-	err := r.queue.Publish(publishCtx, next.msg)
 
-	cancel()
-
+	err := r.publishInput(ctx, conn.key(), next.msg)
 	if err == nil {
 		next.span.End()
 
@@ -129,14 +129,9 @@ func (r *Relay) publishNext(ctx context.Context, conn *connection) bool {
 	return true
 }
 
-// watch checks the limits of conn every limits.watchEvery until done
-// closes. It asks the queue for the station's backlog only while frames of
-// the station wait, so an idle station costs nothing.
-func (r *Relay) watch(
-	ctx context.Context,
-	conn *connection,
-	done <-chan struct{},
-) {
+// watch checks the age limit of conn every limits.watchEvery until done
+// closes. The other limits need no clock: [Relay.read] checks them.
+func (r *Relay) watch(conn *connection, done <-chan struct{}) {
 	ticker := time.NewTicker(r.limits.watchEvery)
 	defer ticker.Stop()
 
@@ -145,24 +140,8 @@ func (r *Relay) watch(
 		case <-done:
 			return
 		case <-ticker.C:
+			r.check(conn)
 		}
-
-		r.refresh(ctx, conn)
-		r.check(conn)
-	}
-}
-
-// refresh asks the queue for the backlog of conn's station while a
-// message of the station may wait for the core. A failure keeps the last
-// backlog: the held messages show that the queue is down.
-func (r *Relay) refresh(ctx context.Context, conn *connection) {
-	if !conn.waiting() {
-		return
-	}
-
-	backlog, err := r.queue.Backlog(ctx, conn.name())
-	if err == nil {
-		conn.setBacklog(backlog)
 	}
 }
 
@@ -171,5 +150,32 @@ func (r *Relay) refresh(ctx context.Context, conn *connection) {
 func (r *Relay) check(conn *connection) {
 	if conn.over(r.limits, time.Now()) {
 		conn.close(codeInternalError, reasonCoreAway)
+	}
+}
+
+// publishInput puts input on the queue for the core, in the order of key.
+func (r *Relay) publishInput(
+	ctx context.Context, key string, input *gateway.CoreInput,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
+
+	// A message of the generated code always encodes.
+	body, _ := proto.Marshal(input)
+
+	err := r.queue.Publish(ctx, gateway.CoreDestination, ocppqueue.Message{
+		Key: key, Body: body,
+	})
+	if err != nil {
+		return fmt.Errorf("publish: %w", err)
+	}
+
+	return nil
+}
+
+// stationInput wraps a message about one station for the core.
+func stationInput(msg *gateway.GatewayMessage) *gateway.CoreInput {
+	return &gateway.CoreInput{
+		Body: &gateway.CoreInput_GatewayMessage{GatewayMessage: msg},
 	}
 }

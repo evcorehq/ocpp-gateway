@@ -9,8 +9,8 @@ connections of the charging stations and moves their text frames to the core
 through the queue, unread (ADR 0030 of github.com/evcorehq/ocpp).
 
 It reads its settings from environment variables; package ocppgateway lists
-them. The queue runs in PostgreSQL, on the database of OCPP_DATABASE_URL. The
-core creates the queue tables with its migrations; the gateway waits for them.
+them. The queue runs on the server of OCPP_QUEUE_URL, Redis or Valkey. The
+gateway uses no database.
 
 On start the gateway beats on the queue and opens the station listener only
 after the first beat, so a station never connects to a node that cannot reach
