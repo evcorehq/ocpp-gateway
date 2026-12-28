@@ -2,7 +2,7 @@
 // part of the gateway program.
 //
 // A [Relay] serves the station connections with ocppj-ws and moves every
-// text frame between the socket and the [ocppgateway.Queue], unread. It
+// text frame between the socket and the queue of package queue, unread. It
 // speaks the gateway contract of ocppapi: it publishes Connect, Frame and
 // Closed, and it applies the ConnectResult, Send and Close that the core
 // publishes. It never parses an OCPP message and never decides whether a

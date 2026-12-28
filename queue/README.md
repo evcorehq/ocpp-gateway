@@ -82,6 +82,12 @@ if err != nil {
 }
 
 fmt.Println("gateway got", string(answer.Message().Body))
+
+// The next message for the station comes only after this.
+err = answer.Ack(ctx)
+if err != nil {
+    fmt.Println(err)
+}
 ```
 
 Output:
@@ -114,6 +120,6 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocp
 This package is part of [`ocpp-gateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Message]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Message

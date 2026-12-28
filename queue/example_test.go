@@ -70,6 +70,12 @@ func Example() {
 	}
 
 	fmt.Println("gateway got", string(answer.Message().Body))
+
+	// The next message for the station comes only after this.
+	err = answer.Ack(ctx)
+	if err != nil {
+		fmt.Println(err)
+	}
 	// Output:
 	// core got frame from gateway-a
 	// gateway got send

@@ -8,7 +8,7 @@ Package relay joins the station WebSockets to the core. It is the working part
 of the gateway program.
 
 A [Relay] serves the station connections with ocppj-ws and moves every text
-frame between the socket and the \[ocppgateway.Queue\], unread. It speaks the
+frame between the socket and the queue of package queue, unread. It speaks the
 gateway contract of ocppapi: it publishes Connect, Frame and Closed, and it
 applies the ConnectResult, Send and Close that the core publishes. It never
 parses an OCPP message and never decides whether a station may connect.
@@ -80,7 +80,7 @@ func main() {
     // The first beat is on the queue: stations may connect.
     <-stations.Ready()
 
-    //nolint:exhaustruct_v5 // The other fields keep the net/http defaults.
+
     server := &http.Server{
         Addr:              ":9000",
         Handler:           stations,
@@ -132,7 +132,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocp
 This package is part of [`ocpp-gateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [DefaultConnectTimeout]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#DefaultConnectTimeout
 [Relay]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Relay
