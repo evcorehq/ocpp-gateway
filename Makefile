@@ -20,6 +20,9 @@ COVER_SKIP ?= /internal/testutil$$|/scripts(/|$$)|/gen(/|$$)
 TESTKIT_VERSION ?= latest
 COVERFLOOR ?= go run github.com/evcorehq/testkit/cmd/coverfloor@$(TESTKIT_VERSION)
 TESTLEVELS ?= go run github.com/evcorehq/testkit/cmd/testlevels@$(TESTKIT_VERSION)
+# pkgreadme writes and checks the README of each package.
+PKGREADME_VERSION ?= v0.0.0-20261228161037-35581a6a5a3a
+PKGREADME ?= go run github.com/evcorehq/testkit/cmd/pkgreadme@$(PKGREADME_VERSION)
 # markdownlint-cli version for lint-md, the same as in CI.
 MARKDOWNLINT_VERSION ?= 0.45.0
 
@@ -116,6 +119,9 @@ lint: ## Run golangci-lint (it includes staticcheck), go vet and the test-levels
 lint-levels: ## Check that each test file belongs to one test level (docs/testing.md section 4).
 	@$(TESTLEVELS) .
 
+lint-readmes: ## Check that the README of each package matches its Go comments and examples.
+	@$(PKGREADME) -check .
+
 lint-md: ## Run markdownlint (MARKDOWNLINT_VERSION, needs npx) on every Markdown file. Fails on any finding.
 	@npx --yes markdownlint-cli@$(MARKDOWNLINT_VERSION) --config .markdownlint.json --ignore node_modules --ignore reports '**/*.md'
 
@@ -126,6 +132,9 @@ format: ## Format Go code to maintain consistent styling across the codebase.
 	@gofmt -w .
 
 ##@ Documentation
+readmes: ## Write the README of each package inside the module from its Go comments and examples.
+	@$(PKGREADME) .
+
 pkgsite: ## Start a local pkgsite server to browse Go documentation interactively.
 	@echo "Stopping any running pkgsite processes..."
 	@pkill pkgsite || true
@@ -133,4 +142,4 @@ pkgsite: ## Start a local pkgsite server to browse Go documentation interactivel
 	@nohup pkgsite -http=:8080 . > /dev/null 2>&1 &
 	@echo "pkgsite server started. Open http://localhost:8080/$(MODULE)"
 
-.PHONY: help build test check test-unit test-functional test-integration test-race test-coverage test-coverage-html test-example test-fuzz test-bench test-scripts api-diff release-check lint lint-levels lint-md format pkgsite
+.PHONY: help build test check test-unit test-functional test-integration test-race test-coverage test-coverage-html test-example test-fuzz test-bench test-scripts api-diff release-check lint lint-levels lint-readmes lint-md format readmes pkgsite

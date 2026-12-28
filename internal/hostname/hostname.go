@@ -1,4 +1,8 @@
 // Package hostname checks host names (RFC 1123 section 2.1).
+//
+// The gateway uses it for the names it takes from outside: the domain of the
+// operators in its settings, and the slug of an operator, which is one label of
+// a host name. A name is in lower case and has no dot at its end.
 package hostname
 
 import "strings"
