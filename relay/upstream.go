@@ -160,10 +160,12 @@ func (r *Relay) publishInput(
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 
-	// A message of the generated code always encodes.
-	body, _ := proto.Marshal(input)
+	body, err := proto.Marshal(input)
+	if err != nil {
+		return fmt.Errorf("encode: %w", err)
+	}
 
-	err := r.queue.Publish(ctx, gateway.CoreDestination, ocppqueue.Message{
+	err = r.queue.Publish(ctx, gateway.CoreDestination, ocppqueue.Message{
 		Key: key, Body: body,
 	})
 	if err != nil {

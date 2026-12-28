@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/evcorehq/ocpp-gateway/internal/hostname"
 	"github.com/evcorehq/ocppsecurity"
@@ -173,9 +174,15 @@ func (l *loader) url(name string, schemes ...string) *url.URL {
 }
 
 // gatewayID returns the gateway id setting, or the host name when it is
-// empty.
+// empty. The queue carries the id as Protocol Buffers text, so it is UTF-8.
 func (l *loader) gatewayID() string {
 	gatewayID := l.value(EnvGatewayID)
+	if !utf8.ValidString(gatewayID) {
+		l.failf(EnvGatewayID, "%q is not valid UTF-8", gatewayID)
+
+		return ""
+	}
+
 	if gatewayID != "" {
 		return gatewayID
 	}

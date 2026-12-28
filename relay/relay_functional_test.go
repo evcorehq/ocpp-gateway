@@ -608,6 +608,25 @@ func TestConnectCarriesTheRequestFacts(t *testing.T) {
 	_ = result.conn.CloseNow()
 }
 
+// An HTTP header can hold bytes that are not UTF-8, and Protocol Buffers text
+// can't. The station gets 503 at once and the core gets nothing.
+func TestConnectRefusesTextThatIsNotUTF8(t *testing.T) {
+	t.Parallel()
+
+	link := newHarness(t, nil)
+
+	result := <-link.dial(
+		stationPath, http.Header{authorizationHeader: {"Basic \xff"}}, ocpp16,
+	)
+	if result.err == nil ||
+		result.response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("dial: %v, want 503", result.err)
+	}
+
+	// The next message of the core is the Connect of the next station.
+	link.open(t)
+}
+
 // wantConnectFacts checks the Connect of TestConnectCarriesTheRequestFacts.
 func wantConnectFacts(t *testing.T, msg *gateway.GatewayMessage) {
 	t.Helper()

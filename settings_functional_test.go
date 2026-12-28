@@ -254,6 +254,16 @@ func TestLoadSettings_InvalidOperators(t *testing.T) {
 			},
 		},
 		{
+			name: "gateway id that is not UTF-8",
+			values: map[string]string{
+				ocppgateway.EnvQueueURL:  testQueueURL,
+				ocppgateway.EnvGatewayID: "gateway-\xff",
+			},
+			want: []string{
+				`OCPP_GATEWAY_ID: "gateway-\xff" is not valid UTF-8`,
+			},
+		},
+		{
 			name: "station domain",
 			values: map[string]string{
 				ocppgateway.EnvQueueURL:      testQueueURL,
