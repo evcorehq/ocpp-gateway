@@ -45,7 +45,6 @@ func Example() {
 	// The first beat is on the queue: stations may connect.
 	<-stations.Ready()
 
-	//nolint:exhaustruct_v5 // The other fields keep the net/http defaults.
 	server := &http.Server{
 		Addr:              ":9000",
 		Handler:           stations,

@@ -153,6 +153,12 @@ linters:
           - revive
         text: "line-length-limit"
         source: '^\s+\w+ \w+ = "[^"]*"$'
+      # A link definition of a doc comment stands on one line, or go doc does not
+      # read it as a link.
+      - linters:
+          - revive
+        text: "line-length-limit"
+        source: '^// \[[^]]+\]: https://'
       # The "// Output:" comment of an example must match the printed text
       # line by line, so a long output line cannot be wrapped.
       - path: example.*_test\.go
@@ -171,10 +177,12 @@ linters:
       - path: example.*_test\.go
         linters:
           - revive
-        text: "add-constant: string literal|cognitive-complexity"
+        text: "add-constant|cognitive-complexity"
       - path: example.*_test\.go
         linters:
+          - exhaustruct_v5
           - funlen
+          - goconst
 
 output:
   formats:

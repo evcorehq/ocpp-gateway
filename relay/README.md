@@ -73,7 +73,6 @@ func main() {
     // The first beat is on the queue: stations may connect.
     <-stations.Ready()
 
-
     server := &http.Server{
         Addr:              ":9000",
         Handler:           stations,
