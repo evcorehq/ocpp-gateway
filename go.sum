@@ -38,10 +38,10 @@ github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
 github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/qyY=
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
-github.com/evcorehq/ocppapi v0.3.1-0.20261228172828-bd3cc138db1b h1:EKzks2ZpE1ESo+/2NgL3f43qFrPSZhG0VIKSCwMXGtM=
-github.com/evcorehq/ocppapi v0.3.1-0.20261228172828-bd3cc138db1b/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
-github.com/evcorehq/ocppqueue v0.0.0-20261228160113-3c47c633f6c2 h1:gXko/gK6EIvLQReP9fGhiTyXgxVr/+fZGQOgxK+Y4ck=
-github.com/evcorehq/ocppqueue v0.0.0-20261228160113-3c47c633f6c2/go.mod h1:VomaQbqAhsMm/Ke1VYvqrZz3f82RKCElN3epwKbqwr4=
+github.com/evcorehq/ocppapi v0.4.0 h1:8BrWvRpfk6i1Ifk0+MoNFY/cUDnWLLbDM+/CSgqBI+U=
+github.com/evcorehq/ocppapi v0.4.0/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
+github.com/evcorehq/ocppqueue v0.1.0 h1:GqQ7cL8S3k2GXeMYffMdVzhqM3EUSUmWXVtighYQ/BA=
+github.com/evcorehq/ocppqueue v0.1.0/go.mod h1:VomaQbqAhsMm/Ke1VYvqrZz3f82RKCElN3epwKbqwr4=
 github.com/evcorehq/ocppsecurity v0.1.0 h1:MkEBIVVwbvZzhw67XWoZW4aLqtnSO8MlEYnEfwACcdM=
 github.com/evcorehq/ocppsecurity v0.1.0/go.mod h1:vDHeRpxtd9GnXCh5Gwg6jg/h3lEjjpABclztB3JcPLg=
 github.com/evcorehq/ocppws v0.3.0 h1:gPR6xC+zBvkAoez8WRKdWaIw/2oFZvKfoczTmLj98V8=

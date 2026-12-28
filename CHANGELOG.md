@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-28
+
 ### ⚠ BREAKING CHANGES
 
 - The repository `ocpp-gateway` is now `ocppgateway`. The module path is
