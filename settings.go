@@ -42,8 +42,8 @@ const certificateFailed = "load gateway certificate: %w"
 // protocol behaviour.
 type Settings struct {
 	// QueueURL is the address of the queue server that carries the messages
-	// to and from the core: Redis or Valkey, with the scheme redis, or rediss
-	// for TLS. The core must use the same server.
+	// to and from the core: Redis or Valkey, with the scheme redis, rediss
+	// for TLS, or unix for a Unix socket. The core must use the same server.
 	QueueURL *url.URL
 
 	// TelemetryEndpoint is the URL of the telemetry collector. Nil means no
@@ -105,7 +105,8 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 	load := &loader{getenv: getenv, hostname: os.Hostname, errs: nil}
 
 	settings := Settings{
-		QueueURL:             load.url(EnvQueueURL, "redis", "rediss"),
+		QueueURL: load.url(EnvQueueURL, "redis", "rediss",
+			"unix"),
 		TelemetryEndpoint:    load.url(EnvTelemetryEndpoint, "http", "https"),
 		GatewayID:            load.gatewayID(),
 		StationListenAddress: load.value(EnvStationListenAddress),

@@ -12,9 +12,9 @@ with the section names of Conventional Changelog. The project follows
 
 - The gateway needs no database. The queue to the core runs on Redis or Valkey,
   through [ocppqueue](https://github.com/evcorehq/ocppqueue). `OCPP_QUEUE_URL`
-  is required and takes `redis://` or `rediss://`. `OCPP_DATABASE_URL` and
-  `Settings.DatabaseURL` are gone. This version needs a core that uses the same
-  queue.
+  is required and takes `redis://`, `rediss://` or `unix://`.
+  `OCPP_DATABASE_URL` and `Settings.DatabaseURL` are gone. This version needs a
+  core that uses the same queue.
 - Packages `queue`, `queue/memory`, `queue/postgres` and `queue/queuetest` are
   gone. Use `ocppqueue`.
 - `relay.New` takes an `ocppqueue.Queue`.
