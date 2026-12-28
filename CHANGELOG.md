@@ -8,6 +8,14 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI and the Weekly workflow run the tests on the latest stable Go only. The
+  other CI jobs still compile the module with the minimum version in `go.mod`.
+- CI runs the short checks in one job. The Weekly workflow runs on Sundays and on
+  `release/` branches, not on each merge to `main`. The Dependency Review
+  workflow is removed; `govulncheck` still checks each pull request.
+
 ## [v0.2.0] - 2026-12-28
 
 ### ⚠ BREAKING CHANGES
@@ -50,11 +58,6 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
-- CI and the Weekly workflow run the tests on the latest stable Go only. The
-  other CI jobs still compile the module with the minimum version in `go.mod`.
-- CI runs the short checks in one job. The Weekly workflow runs on Sundays and on
-  `release/` branches, not on each merge to `main`. The Dependency Review
-  workflow is removed; `govulncheck` still checks each pull request.
 - The gateway uses `github.com/evcorehq/ocppws`, the new name of
   `github.com/evcorehq/ocppj-ws`.
 - Dependabot looks for new versions on the first day of every other month, at
