@@ -1,4 +1,4 @@
-name: Weekly Security
+name: Security
 
 on:
   workflow_dispatch:
