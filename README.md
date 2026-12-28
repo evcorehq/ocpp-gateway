@@ -144,10 +144,11 @@ the sampling.
 
 | Package | What it holds |
 | --- | --- |
-| `ocppgateway` | The gateway settings |
-| `relay` | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, FrameHandled, Send and Close, and drains on stop |
-| `telemetry` | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program |
-| `traceparent` | Carries the trace of a message in the gateway contract (W3C Trace Context) |
+| [`ocppgateway`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway) | The gateway settings |
+| [`relay`](relay) | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, FrameHandled, Send and Close, and drains on stop |
+| [`telemetry`](telemetry) | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program |
+| [`traceparent`](traceparent) | Carries the trace of a message in the gateway contract (W3C Trace Context) |
+| [`cmd/ocpp-gateway`](cmd/ocpp-gateway) | The gateway program |
 
 ## Dependencies
 

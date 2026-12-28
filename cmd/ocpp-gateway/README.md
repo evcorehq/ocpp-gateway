@@ -6,7 +6,9 @@ go install github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway@latest
 
 Command ocpp-gateway is the OCPP-J gateway program. It holds the WebSocket
 connections of the charging stations and moves their text frames to the core
-through the queue, unread (ADR 0030 of github.com/evcorehq/ocpp).
+through the queue, unread ([ADR
+0030](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0030-gateway-link-recovery-and-contract.md)
+of github.com/evcorehq/ocpp).
 
 It reads its settings from environment variables; package ocppgateway lists
 them. The queue runs on the server of OCPP_QUEUE_URL, Redis or Valkey. The
