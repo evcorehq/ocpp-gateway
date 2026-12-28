@@ -48,9 +48,7 @@ jobs:
 
       - name: Check go mod tidy
         if: ${{ !cancelled() }}
-        run: |
-          go mod tidy
-          git diff --exit-code -- go.mod go.sum
+        run: go mod tidy -diff
 
       - name: Run go vet
         if: ${{ !cancelled() }}
