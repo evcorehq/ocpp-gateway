@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.17
 	github.com/evcorehq/ocppapi v0.2.0
 	github.com/evcorehq/ocppsecurity v0.1.0
-	github.com/evcorehq/ocppws v0.2.1-0.20261228170945-17990d7e4417
+	github.com/evcorehq/ocppws v0.3.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.14.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
