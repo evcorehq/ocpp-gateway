@@ -48,6 +48,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- CI and the Weekly workflow run the tests on the latest stable Go only. The
+  other CI jobs still compile the module with the minimum version in `go.mod`.
 - The gateway uses `github.com/evcorehq/ocppws`, the new name of
   `github.com/evcorehq/ocppj-ws`.
 - Dependabot looks for new versions on the first day of every other month, at
