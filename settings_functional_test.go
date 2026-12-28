@@ -156,7 +156,7 @@ func TestLoadSettings_InvalidURL(t *testing.T) {
 			},
 			want: []string{
 				`OCPP_QUEUE_URL: scheme "postgres" is not one of redis, ` +
-					`rediss`,
+					`rediss, unix`,
 			},
 		},
 		{

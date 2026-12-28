@@ -70,7 +70,7 @@ SIGINT or SIGTERM.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `OCPP_QUEUE_URL` | Yes | The queue server: Redis or Valkey, as `redis://` or, with TLS, `rediss://`. The core must use the same one |
+| `OCPP_QUEUE_URL` | Yes | The queue server: Redis or Valkey, as `redis://`, `rediss://` with TLS, or `unix://` for a Unix socket. The core must use the same one |
 | `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name, so a node that restarts in place keeps its id |
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
 | `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
