@@ -22,4 +22,4 @@ to send the last data.
 This package is part of [`ocpp-gateway`](../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._

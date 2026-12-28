@@ -21,7 +21,7 @@ TESTKIT_VERSION ?= latest
 COVERFLOOR ?= go run github.com/evcorehq/testkit/cmd/coverfloor@$(TESTKIT_VERSION)
 TESTLEVELS ?= go run github.com/evcorehq/testkit/cmd/testlevels@$(TESTKIT_VERSION)
 # pkgreadme writes and checks the README of each package.
-PKGREADME_VERSION ?= v0.0.0-20261228161037-35581a6a5a3a
+PKGREADME_VERSION ?= v0.0.0-20261228164303-c4f7300aeef0
 PKGREADME ?= go run github.com/evcorehq/testkit/cmd/pkgreadme@$(PKGREADME_VERSION)
 # markdownlint-cli version for lint-md, the same as in CI.
 MARKDOWNLINT_VERSION ?= 0.45.0
@@ -38,7 +38,7 @@ build: ## Compile every package, and every command under ./cmd into bin/.
 ##@ Testing (docs/testing.md)
 test: test-coverage test-fuzz ## Every level but bench and e2e: the coverage run, then the fuzzers.
 
-check: lint test-unit test-functional test-integration build ## Lint, unit, functional and integration tests, and build: what CI checks.
+check: lint lint-readmes test-unit test-functional test-integration build ## Lint, unit, functional and integration tests, and build: what CI checks.
 
 test-unit: ## Unit tests only (*_test.go, -tags=unit). No Docker.
 	@echo -e "\n--- \033[1;32mUnit tests\033[0m ---"
