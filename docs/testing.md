@@ -88,7 +88,9 @@ A platform constraint joins the level constraint on the same line, for
 example `//go:build !functional && !integration && !(386 || arm)`.
 
 One file holds tests of one level. A helper needed at two levels is declared
-in each file. Runnable examples (`example_*_test.go`) are unit tests.
+in each file. Runnable examples (`example_*_test.go`) are unit tests. An
+example that needs a fake, or a package that unit tests may not import, is a
+functional test and ends in `_functional_test.go`.
 
 The `testlevels` linter (from `evcorehq/testkit`, run in CI lint) fails a
 file that:
