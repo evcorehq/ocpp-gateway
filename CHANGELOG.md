@@ -29,6 +29,10 @@ with the section names of Conventional Changelog. The project follows
 - Each message to the core carries the boot id of the node, and the core answers
   to that run of the node only. A node that starts again never gets a message
   for a socket that is gone.
+- `LoadSettings` refuses an `OCPP_GATEWAY_ID` that is not valid UTF-8, because
+  the queue can't carry it.
+- A station that sends an `Authorization` header that is not valid UTF-8 gets
+  503 at once.
 
 ### Documentation
 
