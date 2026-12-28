@@ -1,7 +1,7 @@
 # memory
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/queue/memory"
+import "github.com/evcorehq/ocppgateway/queue/memory"
 ```
 
 Package memory is an in-memory backend of the queue port.
@@ -72,15 +72,15 @@ Output:
 
 | Name | What it is |
 | --- | --- |
-| [`Broker`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/memory#Broker) | Broker holds the messages of both directions, the station locks and the node beats. |
-| [`NewBroker`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/memory#NewBroker) | NewBroker returns an empty broker. |
-| [`Core`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/memory#Core) | Core is the core end of a broker. |
-| [`Gateway`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/memory#Gateway) | Gateway is the end of one gateway node. |
+| [`Broker`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/memory#Broker) | Broker holds the messages of both directions, the station locks and the node beats. |
+| [`NewBroker`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/memory#NewBroker) | NewBroker returns an empty broker. |
+| [`Core`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/memory#Core) | Core is the core end of a broker. |
+| [`Gateway`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/memory#Gateway) | Gateway is the end of one gateway node. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/memory).
-This package is part of [`ocpp-gateway`](../../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/memory).
+This package is part of [`ocppgateway`](../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[Broker]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/memory#Broker
+[Broker]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/memory#Broker

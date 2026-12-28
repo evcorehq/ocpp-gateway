@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
-	"github.com/evcorehq/ocpp-gateway/queue/queuetest"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/memory"
+	"github.com/evcorehq/ocppgateway/queue/queuetest"
 )
 
 // TestBroker checks the rules of package queue on the in-memory backend.

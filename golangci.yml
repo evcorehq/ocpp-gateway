@@ -86,7 +86,7 @@ linters:
             - "!**/telemetry/*.go"
           allow:
             - $gostd
-            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppgateway
             # Test only: PostgreSQL 19 for the integration tests, through
             # Testcontainers (docs/testing.md, ADR 0029 of evcorehq/ocpp).
             - github.com/evcorehq/testkit
@@ -131,7 +131,7 @@ linters:
             - "!$test"
           allow:
             - $gostd
-            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppgateway
             - github.com/jackc/pgx/v5
         tests:
           # Tests may also use the WebSocket library of ocppws as the
@@ -141,7 +141,7 @@ linters:
             - $test
           allow:
             - $gostd
-            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppgateway
             - github.com/evcorehq/testkit
             - github.com/evcorehq/ocppws
             - github.com/evcorehq/ocppapi

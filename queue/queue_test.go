@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocppgateway/queue"
 )
 
 const (

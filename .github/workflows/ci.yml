@@ -296,16 +296,25 @@ jobs:
           trap 'git worktree remove --force "${worktree}" >/dev/null 2>&1 || true' EXIT
           git worktree add --detach "${worktree}" "${base}" >/dev/null
 
-          # apidiff loads packages from the current module, so write the
-          # old API to an export file from inside the old worktree.
-          (cd "${worktree}" && GOWORK=off go mod download \
-            && GOWORK=off apidiff -m -w "${RUNNER_TEMP}/old.exp" "${MODULE}")
-          GOWORK=off go mod download
+          # A commit that renames the module breaks every import. The two
+          # sides have no package path in common, so apidiff can't compare
+          # them. The rename itself is the incompatible change.
+          old_module="$(cd "${worktree}" && GOWORK=off go list -m)"
+          if [[ "${old_module}" != "${MODULE}" ]]; then
+            echo "The module path changed from ${old_module} to ${MODULE}." \
+              > reports/apidiff.txt
+          else
+            # apidiff loads packages from the current module, so write the
+            # old API to an export file from inside the old worktree.
+            (cd "${worktree}" && GOWORK=off go mod download \
+              && GOWORK=off apidiff -m -w "${RUNNER_TEMP}/old.exp" "${MODULE}")
+            GOWORK=off go mod download
 
-          GOWORK=off apidiff -m -incompatible "${RUNNER_TEMP}/old.exp" "${MODULE}" \
-            > "${RUNNER_TEMP}/apidiff.raw"
-          grep -v '^Ignoring internal package' "${RUNNER_TEMP}/apidiff.raw" \
-            > reports/apidiff.txt || true
+            GOWORK=off apidiff -m -incompatible "${RUNNER_TEMP}/old.exp" "${MODULE}" \
+              > "${RUNNER_TEMP}/apidiff.raw"
+            grep -v '^Ignoring internal package' "${RUNNER_TEMP}/apidiff.raw" \
+              > reports/apidiff.txt || true
+          fi
           cat reports/apidiff.txt
 
           if [[ ! -s reports/apidiff.txt ]]; then

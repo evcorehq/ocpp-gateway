@@ -1,7 +1,7 @@
 # queue
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/queue"
+import "github.com/evcorehq/ocppgateway/queue"
 ```
 
 Package queue is the port that carries the gateway contract between the gateway
@@ -14,10 +14,10 @@ message. The port never reads it.
 
 The package reference also explains:
 
-- [Two ends](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#hdr-Two_ends)
-- [What every backend guarantees](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#hdr-What_every_backend_guarantees)
-- [Node liveness](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#hdr-Node_liveness)
-- [Backends](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#hdr-Backends)
+- [Two ends](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#hdr-Two_ends)
+- [What every backend guarantees](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#hdr-What_every_backend_guarantees)
+- [Node liveness](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#hdr-Node_liveness)
+- [Backends](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#hdr-Backends)
 
 ## Example
 
@@ -101,25 +101,25 @@ gateway got send
 
 | Name | What it is |
 | --- | --- |
-| [`StationID`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#StationID) | StationID returns the name of a station on the queue: the slug of its operator, a slash and its identity. |
-| [`StationKey`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#StationKey) | StationKey returns the key that the queue orders and locks a station by: stationID in lower case, so that the identity is compared without regard to case. |
-| [`Backlog`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Backlog) | Backlog is what a station has waiting for the core. |
-| [`Core`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Core) | Core is the core end of the queue. |
-| [`Delivery`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Delivery) | Delivery is one message handed to a receiver, in flight until the receiver settles it. |
-| [`Gateway`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Gateway) | Gateway is the end of one gateway node. |
-| [`Message`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Message) | Message is one gateway contract message on the queue. |
-| [`Check`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Check) | Check reports whether msg may be published at the end named by node: "" for the core end, or the gateway node id. |
-| [`Node`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Node) | Node is a gateway node as its last beat left it. |
-| [`Queue`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Queue) | Queue carries the gateway contract at one end. |
-| [`DefaultOperator`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#DefaultOperator) | DefaultOperator is the slug of the operator that every engine has (ADR 0040 of evcorehq/ocpp). |
-| [`ErrInvalidMessage`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#ErrInvalidMessage) | ErrInvalidMessage reports a message that a backend cannot publish: an empty station identity, or a node that does not fit the end. |
-| [`ErrInvalidNode`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#ErrInvalidNode) | ErrInvalidNode reports an empty gateway node id or boot id. |
-| [`ErrSettled`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#ErrSettled) | ErrSettled reports a second Ack or Release on the same Delivery. |
+| [`StationID`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#StationID) | StationID returns the name of a station on the queue: the slug of its operator, a slash and its identity. |
+| [`StationKey`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#StationKey) | StationKey returns the key that the queue orders and locks a station by: stationID in lower case, so that the identity is compared without regard to case. |
+| [`Backlog`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Backlog) | Backlog is what a station has waiting for the core. |
+| [`Core`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Core) | Core is the core end of the queue. |
+| [`Delivery`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Delivery) | Delivery is one message handed to a receiver, in flight until the receiver settles it. |
+| [`Gateway`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Gateway) | Gateway is the end of one gateway node. |
+| [`Message`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Message) | Message is one gateway contract message on the queue. |
+| [`Check`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Check) | Check reports whether msg may be published at the end named by node: "" for the core end, or the gateway node id. |
+| [`Node`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Node) | Node is a gateway node as its last beat left it. |
+| [`Queue`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Queue) | Queue carries the gateway contract at one end. |
+| [`DefaultOperator`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#DefaultOperator) | DefaultOperator is the slug of the operator that every engine has (ADR 0040 of evcorehq/ocpp). |
+| [`ErrInvalidMessage`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#ErrInvalidMessage) | ErrInvalidMessage reports a message that a backend cannot publish: an empty station identity, or a node that does not fit the end. |
+| [`ErrInvalidNode`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#ErrInvalidNode) | ErrInvalidNode reports an empty gateway node id or boot id. |
+| [`ErrSettled`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#ErrSettled) | ErrSettled reports a second Ack or Release on the same Delivery. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue).
-This package is part of [`ocpp-gateway`](../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue).
+This package is part of [`ocppgateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[Message]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue#Message
+[Message]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue#Message

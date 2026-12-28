@@ -1,7 +1,7 @@
 # queuetest
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/queue/queuetest"
+import "github.com/evcorehq/ocppgateway/queue/queuetest"
 ```
 
 Package queuetest checks that a backend of the queue port keeps the rules of
@@ -27,13 +27,13 @@ so each backend tests it itself.
 
 | Name | What it is |
 | --- | --- |
-| [`Run`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/queuetest#Run) | Run runs every check against the backend that open returns. |
-| [`Backend`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/queuetest#Backend) | Backend is one fresh, empty queue, opened at its ends. |
+| [`Run`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/queuetest#Run) | Run runs every check against the backend that open returns. |
+| [`Backend`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/queuetest#Backend) | Backend is one fresh, empty queue, opened at its ends. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/queuetest).
-This package is part of [`ocpp-gateway`](../../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/queuetest).
+This package is part of [`ocppgateway`](../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[Run]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/queue/queuetest#Run
+[Run]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/queue/queuetest#Run

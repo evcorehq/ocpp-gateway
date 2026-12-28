@@ -8,6 +8,14 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- The repository `ocpp-gateway` is now `ocppgateway`. The module path is
+  `github.com/evcorehq/ocppgateway`. The package names do not change. The
+  version v0.1.0 keeps the old path.
+- The command, its container image and its systemd unit keep the name
+  `ocpp-gateway`, so an installed gateway needs no change.
+
 ### Documentation
 
 - Each package has a README with its overview, its examples if it has any, and an

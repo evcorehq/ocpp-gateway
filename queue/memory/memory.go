@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocppgateway/queue"
 )
 
 // coreEnd is the node name of the core end.

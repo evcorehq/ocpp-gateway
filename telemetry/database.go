@@ -17,7 +17,7 @@ import (
 )
 
 // scope names this package as the source of its spans and metrics.
-const scope = "github.com/evcorehq/ocpp-gateway/telemetry"
+const scope = "github.com/evcorehq/ocppgateway/telemetry"
 
 // queryNamePrefix starts the comment that names a query. sqlc writes it.
 const queryNamePrefix = "-- name:"

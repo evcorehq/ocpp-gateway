@@ -1,7 +1,7 @@
 # relay
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/relay"
+import "github.com/evcorehq/ocppgateway/relay"
 ```
 
 Package relay joins the station WebSockets to the core. It is the working part
@@ -15,11 +15,11 @@ message and never decides whether a station may connect.
 
 The package reference also explains:
 
-- [Operators](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Operators)
-- [Connections](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Connections)
-- [Recovery](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Recovery)
-- [Telemetry](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Telemetry)
-- [Stopping](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Stopping)
+- [Operators](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Operators)
+- [Connections](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Connections)
+- [Recovery](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Recovery)
+- [Telemetry](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Telemetry)
+- [Stopping](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Stopping)
 
 ## Example
 
@@ -38,8 +38,8 @@ import (
     "os"
     "time"
 
-    "github.com/evcorehq/ocpp-gateway/queue/memory"
-    "github.com/evcorehq/ocpp-gateway/relay"
+    "github.com/evcorehq/ocppgateway/queue/memory"
+    "github.com/evcorehq/ocppgateway/relay"
 )
 
 // Values of the example program.
@@ -121,18 +121,18 @@ run: <nil>
 
 | Name | What it is |
 | --- | --- |
-| [`Options`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Options) | Options change how a Relay works. |
-| [`Relay`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Relay) | Relay moves the frames of the station sockets to and from the queue. |
-| [`New`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#New) | New returns a relay for the gateway node gatewayID on its end of the queue. |
-| [`DefaultConnectTimeout`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#DefaultConnectTimeout) | DefaultConnectTimeout is how long the relay holds an upgrade for the ConnectResult of the core when Options.ConnectTimeout is zero. |
-| [`ErrEmptyMessage`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#ErrEmptyMessage) | ErrEmptyMessage is logged on Options.Logger when the core sends a message with no ConnectResult, Send or Close in it. |
-| [`ErrStationMismatch`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#ErrStationMismatch) | ErrStationMismatch is logged on Options.Logger when the core sends a message whose operator or station id differs from the station of the connection it names. |
+| [`Options`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#Options) | Options change how a Relay works. |
+| [`Relay`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#Relay) | Relay moves the frames of the station sockets to and from the queue. |
+| [`New`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#New) | New returns a relay for the gateway node gatewayID on its end of the queue. |
+| [`DefaultConnectTimeout`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#DefaultConnectTimeout) | DefaultConnectTimeout is how long the relay holds an upgrade for the ConnectResult of the core when Options.ConnectTimeout is zero. |
+| [`ErrEmptyMessage`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#ErrEmptyMessage) | ErrEmptyMessage is logged on Options.Logger when the core sends a message with no ConnectResult, Send or Close in it. |
+| [`ErrStationMismatch`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#ErrStationMismatch) | ErrStationMismatch is logged on Options.Logger when the core sends a message whose operator or station id differs from the station of the connection it names. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay).
-This package is part of [`ocpp-gateway`](../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay).
+This package is part of [`ocppgateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[DefaultConnectTimeout]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#DefaultConnectTimeout
-[Relay]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Relay
+[DefaultConnectTimeout]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#DefaultConnectTimeout
+[Relay]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#Relay

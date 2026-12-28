@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"go.opentelemetry.io/otel/trace"
 )
 

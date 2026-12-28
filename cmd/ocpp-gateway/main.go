@@ -30,11 +30,11 @@ import (
 	"syscall"
 	"time"
 
-	ocppgateway "github.com/evcorehq/ocpp-gateway"
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/postgres"
-	"github.com/evcorehq/ocpp-gateway/relay"
-	"github.com/evcorehq/ocpp-gateway/telemetry"
+	"github.com/evcorehq/ocppgateway"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/postgres"
+	"github.com/evcorehq/ocppgateway/relay"
+	"github.com/evcorehq/ocppgateway/telemetry"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )

@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
-	"github.com/evcorehq/ocpp-gateway/relay"
+	"github.com/evcorehq/ocppgateway/queue/memory"
+	"github.com/evcorehq/ocppgateway/relay"
 )
 
 // Values of the example program.

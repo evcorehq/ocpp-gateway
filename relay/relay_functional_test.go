@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
-	"github.com/evcorehq/ocpp-gateway/relay"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/memory"
+	"github.com/evcorehq/ocppgateway/relay"
 	"google.golang.org/protobuf/proto"
 )
 

@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/telemetry"
+	"github.com/evcorehq/ocppgateway/telemetry"
 	_ "github.com/jackc/pgx/v5/stdlib" // The driver of the pool.
 )
 

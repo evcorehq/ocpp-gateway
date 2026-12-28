@@ -1,12 +1,12 @@
 # AGENTS.md
 
-This file is for people and coding agents who change `ocpp-gateway`. It lists
+This file is for people and coding agents who change `ocppgateway`. It lists
 the tools you need, the commands to run and the rules of the project.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains the pull request process.
 
 ## What this repository is
 
-`ocpp-gateway` joins the station WebSockets to the OCPP core: it holds the
+`ocppgateway` joins the station WebSockets to the OCPP core: it holds the
 sockets and moves raw OCPP-J text through a queue, unread.
 
 What belongs here:
@@ -126,7 +126,7 @@ The `Makefile` is the same in every Go repository of the engine.
   table of the README, with its reason. Logging is `log/slog`. Tests use
   `testing` only: no testify.
 - **One way imports.** Pieces import from the low pieces up to the two
-  programs. No piece imports `ocpp-gateway` or `evcorehq/ocpp`.
+  programs. No piece imports `ocppgateway` or `evcorehq/ocpp`.
 - **Domain code is pure.** Domain packages import only the OCPP primitive
   libraries. They know no SQL, no gRPC, no queue and no websocket. Stores,
   queues and APIs are ports, with adapters in their own sub-packages.

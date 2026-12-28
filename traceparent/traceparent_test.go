@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"go.opentelemetry.io/otel/trace"
 )
 

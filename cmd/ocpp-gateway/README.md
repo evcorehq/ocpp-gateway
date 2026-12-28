@@ -1,7 +1,7 @@
 # ocpp-gateway
 
 ```sh
-go install github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway@latest
+go install github.com/evcorehq/ocppgateway/cmd/ocpp-gateway@latest
 ```
 
 Command ocpp-gateway is the OCPP-J gateway program. It holds the WebSocket
@@ -19,7 +19,7 @@ with 1001 Going Away, publishes Closed for each, and exits within 10 seconds.
 With a telemetry collector that does not answer, it takes up to 3 seconds more
 to send the last data.
 
-This package is part of [`ocpp-gateway`](../../README.md).
+This package is part of [`ocppgateway`](../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._

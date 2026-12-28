@@ -1,11 +1,11 @@
-# ocpp-gateway
+# ocppgateway
 
-[![CI](https://github.com/evcorehq/ocpp-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/evcorehq/ocpp-gateway/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocpp-gateway.svg)](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway)
-[![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/ocpp-gateway?logo=go)](#requirements)
+[![CI](https://github.com/evcorehq/ocppgateway/actions/workflows/ci.yml/badge.svg)](https://github.com/evcorehq/ocppgateway/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocppgateway.svg)](https://pkg.go.dev/github.com/evcorehq/ocppgateway)
+[![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/ocppgateway?logo=go)](#requirements)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`ocpp-gateway` joins the station WebSockets to the OCPP core: it holds the
+`ocppgateway` joins the station WebSockets to the OCPP core: it holds the
 sockets and moves raw OCPP-J text through a queue, unread.
 
 > **Status:** in development, before v1.0.0. The API can change in any
@@ -14,7 +14,7 @@ sockets and moves raw OCPP-J text through a queue, unread.
 
 ## Overview
 
-`ocpp-gateway` is the program that holds the WebSocket connections of the
+`ocppgateway` is the program that holds the WebSocket connections of the
 charging stations. It always runs apart from the core (`evcorehq/ocpp`), so a
 restart or a deploy of the core does not drop a single station connection.
 
@@ -34,7 +34,7 @@ setting.
 | Reports a closed socket (Closed) and closes one on request (Close) | Define the gateway contract: `ocppapi` |
 | Drains before it stops: takes no new station and closes its sockets a few at a time | Hold any OCPP session state |
 
-`ocpp-gateway` is one piece of the evcore OCPP engine. Every piece can be used
+`ocppgateway` is one piece of the evcore OCPP engine. Every piece can be used
 alone, by any project.
 
 ## Requirements
@@ -46,7 +46,7 @@ alone, by any project.
 Install the program:
 
 ```sh
-go install github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway@latest
+go install github.com/evcorehq/ocppgateway/cmd/ocpp-gateway@latest
 ```
 
 Or build the container image:
@@ -176,7 +176,7 @@ any driver can run it; the program opens it with pgx.
 
 ## Documentation
 
-- [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway): the API
+- [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway): the API
   reference and the runnable examples.
 - [docs/](docs/README.md): design notes and architecture decision records.
 - [docs/testing.md](docs/testing.md): the testing policy: the test

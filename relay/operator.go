@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/evcorehq/ocpp-gateway/internal/hostname"
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocppgateway/internal/hostname"
+	"github.com/evcorehq/ocppgateway/queue"
 	"github.com/evcorehq/ocppws"
 )
 

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/postgres"
 )
 
 func TestNewGateway_NeedsNode(t *testing.T) {

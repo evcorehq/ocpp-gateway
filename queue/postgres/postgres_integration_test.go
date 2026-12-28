@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/postgres"
-	"github.com/evcorehq/ocpp-gateway/queue/queuetest"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/postgres"
+	"github.com/evcorehq/ocppgateway/queue/queuetest"
 	"github.com/evcorehq/testkit/testdb"
 )
 

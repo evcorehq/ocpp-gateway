@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocppgateway/queue/postgres"
 )
 
 // golang-migrate skips a file with a wrong name and accepts a gap or a

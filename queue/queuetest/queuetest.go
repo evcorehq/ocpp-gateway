@@ -26,7 +26,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocppgateway/queue"
 )
 
 const (

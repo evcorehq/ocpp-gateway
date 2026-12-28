@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/queue"
 	"github.com/evcorehq/ocppws"
 	"go.opentelemetry.io/otel/trace"
 )

@@ -1,4 +1,4 @@
-module github.com/evcorehq/ocpp-gateway
+module github.com/evcorehq/ocppgateway
 
 go 1.26.0
 

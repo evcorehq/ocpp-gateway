@@ -190,7 +190,7 @@ package's number counts only its own tests: test code beside the code.
 | Package category | Floor |
 | --- | --- |
 | Primitive libraries (types, messages, OCPP-J, ocppws, ocppcore, ocppapi, testkit) | 90% |
-| Engine and tools (ocpp, ocpp16, ocpp201, ocpp21, ocpp-gateway, reference-csms, ocpp-conformance, octane, virtual-evse) | 70% |
+| Engine and tools (ocpp, ocpp16, ocpp201, ocpp21, ocppgateway, reference-csms, ocpp-conformance, octane, virtual-evse) | 70% |
 | Binaries (`cmd/*`) | 50% |
 
 An obligations registry (a table with its own test) lists every serialized

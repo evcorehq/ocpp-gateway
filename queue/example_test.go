@@ -6,8 +6,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/memory"
 )
 
 // A gateway node publishes a frame for the core. The core receives it with

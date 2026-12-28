@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"github.com/evcorehq/ocppws"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"

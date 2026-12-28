@@ -6,8 +6,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocppgateway/queue"
+	"github.com/evcorehq/ocppgateway/queue/memory"
 )
 
 // A message stays on the queue until its receiver acknowledges it. The core

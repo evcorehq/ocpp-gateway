@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	ocppgateway "github.com/evcorehq/ocpp-gateway"
+	"github.com/evcorehq/ocppgateway"
 )
 
 const (

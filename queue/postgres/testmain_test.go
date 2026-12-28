@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocppgateway/queue/postgres"
 	"github.com/evcorehq/testkit/testdb"
 )
 

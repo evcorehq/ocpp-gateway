@@ -73,7 +73,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocppgateway/queue"
 )
 
 // MigrationName identifies the queue's migrations: the core keeps their

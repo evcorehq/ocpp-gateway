@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/coder/websocket"
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/queue"
 )
 
 // Two operators, below the domain that the tests serve.

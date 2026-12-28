@@ -5,7 +5,7 @@ package ocppgateway_test
 import (
 	"fmt"
 
-	ocppgateway "github.com/evcorehq/ocpp-gateway"
+	"github.com/evcorehq/ocppgateway"
 )
 
 // A program usually passes os.Getenv. This example passes a fixed map.
