@@ -7,11 +7,11 @@ import "github.com/evcorehq/ocpp-gateway/relay"
 Package relay joins the station WebSockets to the core. It is the working part
 of the gateway program.
 
-A [Relay] serves the station connections with ocppj-ws and moves every text
-frame between the socket and the queue of package queue, unread. It speaks the
-gateway contract of ocppapi: it publishes Connect, Frame and Closed, and it
-applies the ConnectResult, Send and Close that the core publishes. It never
-parses an OCPP message and never decides whether a station may connect.
+A [Relay] serves the station connections with ocppws and moves every text frame
+between the socket and the queue of package queue, unread. It speaks the gateway
+contract of ocppapi: it publishes Connect, Frame and Closed, and it applies the
+ConnectResult, Send and Close that the core publishes. It never parses an OCPP
+message and never decides whether a station may connect.
 
 The package reference also explains:
 
@@ -115,7 +115,7 @@ run: <nil>
 | `MeterProvider` | `metric.MeterProvider` | MeterProvider, when not nil, gets the open connections, the connection requests and the size of the frames. No metric names a station. |
 | `StationDomain` | `string` | StationDomain is the domain whose subdomains are the slugs of the operators, in lower case. Empty means that every station belongs to the default operator. |
 | `ConnectTimeout` | `time.Duration` | ConnectTimeout is how long the relay holds an upgrade for the ConnectResult of the core. Zero means [DefaultConnectTimeout]. |
-| `ReadLimit` | `int64` | ReadLimit is the largest frame a station may send, in bytes. Zero means the ocppj-ws default, 1 MiB. |
+| `ReadLimit` | `int64` | ReadLimit is the largest frame a station may send, in bytes. Zero means the ocppws default, 1 MiB. |
 
 ## Reference
 

@@ -16,7 +16,7 @@ What belongs here:
   own beyond that.
 - The root package `ocppgateway`: the gateway settings.
 - Package `relay`: the station side of the gateway contract. It serves the
-  sockets through ocppj-ws and moves frames to and from the queue, unread.
+  sockets through ocppws and moves frames to and from the queue, unread.
 - The package `queue`: the queue port that carries the gateway contract. The
   core imports it too (ADR 0030 of evcorehq/ocpp), so it imports nothing but
   the standard library.
@@ -33,7 +33,7 @@ What belongs to another piece. Do not add it here:
 
 - Serving the WebSocket, the station identity from the URL, ping, pong,
   compression and the size limit:
-  [ocppj-ws](https://github.com/evcorehq/ocppj-ws).
+  [ocppws](https://github.com/evcorehq/ocppws).
 - The gateway contract messages (Connect, ConnectResult, Frame, Send, Closed,
   Close): [ocppapi](https://github.com/evcorehq/ocppapi).
 - Parsing or validating an OCPP-J message:

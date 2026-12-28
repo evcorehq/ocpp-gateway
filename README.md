@@ -28,7 +28,7 @@ setting.
 | It does | It never does, and who does |
 | --- | --- |
 | Accepts station connections on its listener, with TLS for security profiles 2 and 3 | Parse or validate an OCPP-J message: `ocpp16j`, `ocpp201j`, `ocpp21j` in the core |
-| Serves the WebSocket through `ocppj-ws` | Track a pending CALL, a timeout or the message order: `ocppcore` |
+| Serves the WebSocket through `ocppws` | Track a pending CALL, a timeout or the message order: `ocppcore` |
 | Sends Connect with the handshake facts, then completes or refuses the upgrade as the core answers | Decide whether a station may connect: the core, with `ocppsecurity` |
 | Moves each text frame to the core (Frame) and back (Send), raw | Know which stations exist or pick the version engine: `evcorehq/ocpp` |
 | Reports a closed socket (Closed) and closes one on request (Close) | Define the gateway contract: `ocppapi` |
@@ -149,7 +149,7 @@ the sampling.
 | `queue/memory` | The in-memory backend, for tests and for programs that run both ends in one process |
 | `queue/postgres` | The PostgreSQL 19 backend, the default: tables `queue_message` and `queue_node`, created by its migrations, which the core runs with golang-migrate (version table `migration_queue`) |
 | `queue/queuetest` | The checks every queue backend must pass |
-| `relay` | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, Send and Close, and drains on stop |
+| `relay` | The station side: serves each socket with `ocppws`, publishes Connect, Frame and Closed, applies ConnectResult, Send and Close, and drains on stop |
 | `telemetry` | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program, and the tracer of its SQL queries |
 | `traceparent` | Carries the trace of a message in the gateway contract (W3C Trace Context) |
 
@@ -160,7 +160,7 @@ modules:
 
 | Module | Why |
 | --- | --- |
-| `github.com/evcorehq/ocppj-ws` | Serves the station WebSockets (transport only) |
+| `github.com/evcorehq/ocppws` | Serves the station WebSockets (transport only) |
 | `github.com/evcorehq/ocppapi` | The gateway contract messages |
 | `github.com/evcorehq/ocppsecurity` | The TLS configuration that the OCPP 1.6 Security Whitepaper asks for |
 | `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
@@ -170,7 +170,7 @@ modules:
 | `github.com/evcorehq/testkit` | Tests only: a PostgreSQL 19 database per integration test, through testcontainers-go (ADR 0029 of `evcorehq/ocpp`) |
 
 The tests also use `github.com/coder/websocket`, the library under
-`ocppj-ws`, as the client side of a station socket. gRPC comes in
+`ocppws`, as the client side of a station socket. gRPC comes in
 through `ocppapi`. The PostgreSQL backend uses `database/sql` only, so
 any driver can run it; the program opens it with pgx.
 

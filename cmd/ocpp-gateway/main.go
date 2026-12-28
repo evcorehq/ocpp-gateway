@@ -49,7 +49,7 @@ const resultBuffer = 1
 // a free connection.
 const maxDatabaseConns = 16
 
-// defaultReadLimit keeps the frame size limit of ocppj-ws, 1 MiB.
+// defaultReadLimit keeps the frame size limit of ocppws, 1 MiB.
 const defaultReadLimit = 0
 
 // serviceName names the program in its telemetry.

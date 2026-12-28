@@ -8,7 +8,7 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
-	ocppjws "github.com/evcorehq/ocppj-ws"
+	"github.com/evcorehq/ocppws"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -44,7 +44,7 @@ type outgoing struct {
 // in order. Toward the core it holds the messages that wait for the queue,
 // in order, and the last backlog the queue reported for the station.
 type connection struct {
-	socket      *ocppjws.Conn
+	socket      *ocppws.Conn
 	result      chan *gateway.ConnectResult
 	wake        chan struct{}
 	upWake      chan struct{}
@@ -322,7 +322,7 @@ func (c *connection) take() []outgoing {
 
 // attach sets the socket once the upgrade is complete. When a close was
 // asked for before, for example by a drain, it closes the socket at once.
-func (c *connection) attach(socket *ocppjws.Conn) {
+func (c *connection) attach(socket *ocppws.Conn) {
 	c.mu.Lock()
 	c.socket = socket
 	code, reason := c.closeCode, c.closeReason
@@ -370,11 +370,11 @@ func (c *connection) closeStatus(err error) (int, string) {
 		return code, reason
 	}
 
-	if errors.Is(err, ocppjws.ErrBinaryMessage) {
+	if errors.Is(err, ocppws.ErrBinaryMessage) {
 		return codeUnsupportedData, ""
 	}
 
-	if closed, ok := errors.AsType[*ocppjws.CloseError](err); ok {
+	if closed, ok := errors.AsType[*ocppws.CloseError](err); ok {
 		return closed.Code, closed.Reason
 	}
 

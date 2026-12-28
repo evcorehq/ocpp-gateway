@@ -18,6 +18,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- The gateway uses `github.com/evcorehq/ocppws`, the new name of
+  `github.com/evcorehq/ocppj-ws`.
 - Dependabot looks for new versions on the first day of every other month, at
   00:00 UTC, and no longer every Monday.
 
