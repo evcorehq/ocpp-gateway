@@ -16,7 +16,7 @@ What belongs here:
   own beyond that.
 - The root package `ocppgateway`: the gateway settings.
 - Package `relay`: the station side of the gateway contract. It serves the
-  sockets through ocppj-ws and moves frames to and from the queue, unread.
+  sockets through ocppws and moves frames to and from the queue, unread.
 - Draining: on stop, take no new station and close the sockets a few at a
   time.
 
@@ -30,7 +30,7 @@ What belongs to another piece. Do not add it here:
 - A database: the gateway has none.
 - Serving the WebSocket, the station identity from the URL, ping, pong,
   compression and the size limit:
-  [ocppj-ws](https://github.com/evcorehq/ocppj-ws).
+  [ocppws](https://github.com/evcorehq/ocppws).
 - The gateway contract messages (Connect, ConnectResult, Frame, FrameHandled,
   Send, Closed, Close, NodeHeartbeat): [ocppapi](https://github.com/evcorehq/ocppapi).
 - Parsing or validating an OCPP-J message:

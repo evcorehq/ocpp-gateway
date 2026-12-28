@@ -1,7 +1,7 @@
 # telemetry
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/telemetry"
+import "github.com/evcorehq/ocppgateway/telemetry"
 ```
 
 Package telemetry sets up OpenTelemetry for the programs of the engine: the
@@ -16,9 +16,9 @@ packages that record: they use only the OpenTelemetry API. It stops with
 
 The package reference also explains:
 
-- [Without a collector](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#hdr-Without_a_collector)
-- [With a collector](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#hdr-With_a_collector)
-- [What must not go into telemetry](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#hdr-What_must_not_go_into_telemetry)
+- [Without a collector](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#hdr-Without_a_collector)
+- [With a collector](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#hdr-With_a_collector)
+- [What must not go into telemetry](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#hdr-What_must_not_go_into_telemetry)
 
 ## Example
 
@@ -91,16 +91,16 @@ true
 
 | Name | What it is |
 | --- | --- |
-| [`Config`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Config) | Config says who the program is and where its telemetry goes. |
-| [`Telemetry`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Telemetry) | Telemetry holds the providers of one program. |
-| [`Start`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Start) | Start sets up the logs, the traces and the metrics of the program. |
+| [`Config`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Config) | Config says who the program is and where its telemetry goes. |
+| [`Telemetry`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Telemetry) | Telemetry holds the providers of one program. |
+| [`Start`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Start) | Start sets up the logs, the traces and the metrics of the program. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry).
-This package is part of [`ocpp-gateway`](../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry).
+This package is part of [`ocppgateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[Start]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Start
-[Telemetry.Shutdown]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Telemetry.Shutdown
-[Telemetry]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/telemetry#Telemetry
+[Start]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Start
+[Telemetry.Shutdown]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Telemetry.Shutdown
+[Telemetry]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Telemetry

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"github.com/evcorehq/ocppqueue"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
@@ -21,7 +21,7 @@ const (
 	// holdFrames: a station has one CALL in flight (OCPP-J 1.6 section
 	// 4.1.1), so a conforming station stays far below it.
 	holdFrames = 16
-	// holdBytes: two frames of the 1 MiB ocppj-ws read limit.
+	// holdBytes: two frames of the 1 MiB ocppws read limit.
 	holdBytes = 2 << 20
 	// beatEvery: one small write per node every 10 seconds. beatLimit:
 	// the node closes its sockets after 20 seconds without a beat, before

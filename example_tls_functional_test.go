@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	ocppgateway "github.com/evcorehq/ocpp-gateway"
+	"github.com/evcorehq/ocppgateway"
 )
 
 // The station listener serves wss with a certificate chain and its key.

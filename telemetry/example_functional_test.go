@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/evcorehq/ocpp-gateway/telemetry"
+	"github.com/evcorehq/ocppgateway/telemetry"
 )
 
 // Start the telemetry of a program without a collector. A record that is

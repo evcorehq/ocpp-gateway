@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
-	ocppjws "github.com/evcorehq/ocppj-ws"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppws"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
@@ -102,7 +102,7 @@ type Options struct {
 	ConnectTimeout time.Duration
 
 	// ReadLimit is the largest frame a station may send, in bytes. Zero
-	// means the ocppj-ws default, 1 MiB.
+	// means the ocppws default, 1 MiB.
 	ReadLimit int64
 }
 
@@ -114,7 +114,7 @@ type Options struct {
 // to stop. A Relay is safe for concurrent use.
 type Relay struct {
 	queue       ocppqueue.Queue
-	ws          *ocppjws.Handler
+	ws          *ocppws.Handler
 	conns       map[string]*connection
 	stopped     chan struct{}
 	idle        chan struct{}
@@ -134,7 +134,7 @@ type Relay struct {
 // slotKey is the context key of the [slot] of one HTTP request.
 type slotKey struct{}
 
-// slot joins the accept step of one upgrade to its serve step. ocppj-ws
+// slot joins the accept step of one upgrade to its serve step. ocppws
 // derives the context of the serve step from the request context, so both
 // steps see the same slot.
 type slot struct {
@@ -181,7 +181,7 @@ func New(
 
 	relay.boot = relay.ids.next(time.Now())
 
-	relay.ws = &ocppjws.Handler{
+	relay.ws = &ocppws.Handler{
 		Accept:       relay.accept,
 		Serve:        relay.serve,
 		ReadLimit:    options.ReadLimit,
@@ -389,7 +389,7 @@ func (r *Relay) lookup(id string) *connection {
 
 // serve moves the frames of one accepted socket until it closes, then
 // publishes Closed.
-func (r *Relay) serve(ctx context.Context, socket *ocppjws.Conn) {
+func (r *Relay) serve(ctx context.Context, socket *ocppws.Conn) {
 	held := heldSlot(ctx)
 	if held == nil || held.conn == nil {
 		_ = socket.Close(codeInternalError, "")

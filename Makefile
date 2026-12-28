@@ -98,9 +98,15 @@ api-diff: ## List exported API changes compared with API_BASE (a git ref, defaul
 	@mkdir -p reports
 	@git worktree remove --force reports/api-base >/dev/null 2>&1 || true
 	@git worktree add --quiet --detach reports/api-base $(API_BASE)
-	@(cd reports/api-base && $(APIDIFF) -m -w ../api-base.export $(MODULE)); \
-	status=$$?; \
-	if [ $$status -eq 0 ]; then $(APIDIFF) -m reports/api-base.export $(MODULE); status=$$?; fi; \
+	@old="$$(cd reports/api-base && go list -m)"; status=$$?; \
+	if [ $$status -ne 0 ]; then \
+		echo "The module path of the base could not be read."; \
+	elif [ "$$old" != "$(MODULE)" ]; then \
+		echo "The module path changed from $$old to $(MODULE)."; status=0; \
+	else \
+		(cd reports/api-base && $(APIDIFF) -m -w ../api-base.export $(MODULE)); status=$$?; \
+		if [ $$status -eq 0 ]; then $(APIDIFF) -m reports/api-base.export $(MODULE); status=$$?; fi; \
+	fi; \
 	git worktree remove --force reports/api-base; \
 	exit $$status
 

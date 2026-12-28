@@ -86,11 +86,11 @@ linters:
             - "!**/telemetry/*.go"
           allow:
             - $gostd
-            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppgateway
             # The plan ("Repositories and modules") lets the gateway import
             # these pieces.
             # The station WebSocket.
-            - github.com/evcorehq/ocppj-ws
+            - github.com/evcorehq/ocppws
             # The TLS configuration of the security profiles.
             - github.com/evcorehq/ocppsecurity
             # The gateway contract, encoded with protobuf.
@@ -123,19 +123,19 @@ linters:
             - "!$test"
           allow:
             - $gostd
-            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppgateway
             - github.com/evcorehq/ocppqueue
         tests:
-          # Tests may also use the WebSocket library of ocppj-ws as the
+          # Tests may also use the WebSocket library of ocppws as the
           # client side of a station socket. It sends plain text frames;
           # it is no station model.
           files:
             - $test
           allow:
             - $gostd
-            - github.com/evcorehq/ocpp-gateway
+            - github.com/evcorehq/ocppgateway
             - github.com/evcorehq/ocppqueue
-            - github.com/evcorehq/ocppj-ws
+            - github.com/evcorehq/ocppws
             # A Redis server for the integration test.
             - github.com/testcontainers/testcontainers-go
             - github.com/evcorehq/ocppapi

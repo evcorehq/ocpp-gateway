@@ -31,9 +31,9 @@ import (
 	"syscall"
 	"time"
 
-	ocppgateway "github.com/evcorehq/ocpp-gateway"
-	"github.com/evcorehq/ocpp-gateway/relay"
-	"github.com/evcorehq/ocpp-gateway/telemetry"
+	"github.com/evcorehq/ocppgateway"
+	"github.com/evcorehq/ocppgateway/relay"
+	"github.com/evcorehq/ocppgateway/telemetry"
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/driver"
 )
@@ -42,7 +42,7 @@ import (
 // when nobody reads it.
 const resultBuffer = 1
 
-// defaultReadLimit keeps the frame size limit of ocppj-ws, 1 MiB.
+// defaultReadLimit keeps the frame size limit of ocppws, 1 MiB.
 const defaultReadLimit = 0
 
 // serviceName names the program in its telemetry.

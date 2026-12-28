@@ -10,6 +10,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- The repository `ocpp-gateway` is now `ocppgateway`. The module path is
+  `github.com/evcorehq/ocppgateway`. The package names do not change. The
+  version v0.1.0 keeps the old path.
+- The command, its container image and its systemd unit keep the name
+  `ocpp-gateway`.
 - The gateway needs no database. The queue to the core runs on Redis or Valkey,
   through [ocppqueue](https://github.com/evcorehq/ocppqueue). `OCPP_QUEUE_URL`
   is required and takes `redis://`, `rediss://` or `unix://`.
@@ -43,6 +48,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- The gateway uses `github.com/evcorehq/ocppws`, the new name of
+  `github.com/evcorehq/ocppj-ws`.
 - Dependabot looks for new versions on the first day of every other month, at
   00:00 UTC, and no longer every Monday.
 

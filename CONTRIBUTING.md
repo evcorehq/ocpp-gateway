@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in improving `ocpp-gateway`.
+Thanks for your interest in improving `ocppgateway`.
 
 ## Quick start
 
@@ -57,7 +57,7 @@ The "API diff" job of CI compares the exported API of every pull request with
 its base commit. An incompatible change fails the job, unless a commit of the
 pull request declares it breaking, in the Conventional Commits form
 (`type!:` in the subject or a `BREAKING CHANGE:` footer). The module path has
-no major-version suffix: it stays `github.com/evcorehq/ocpp-gateway`, also
+no major-version suffix: it stays `github.com/evcorehq/ocppgateway`, also
 after a breaking change.
 
 - `make api-diff` compares your working tree with `origin/main`

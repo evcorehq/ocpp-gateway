@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -17,7 +17,7 @@ import (
 )
 
 // scope names this package as the source of its spans and metrics.
-const scope = "github.com/evcorehq/ocpp-gateway/relay"
+const scope = "github.com/evcorehq/ocppgateway/relay"
 
 // The names of the spans (ADR 0037 of evcorehq/ocpp).
 const (

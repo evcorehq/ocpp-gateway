@@ -1,7 +1,7 @@
 // Package relay joins the station WebSockets to the core. It is the working
 // part of the gateway program.
 //
-// A [Relay] serves the station connections with ocppj-ws and moves every text
+// A [Relay] serves the station connections with ocppws and moves every text
 // frame between the socket and the queue, unread. It speaks the gateway
 // contract of ocppapi: it publishes Connect, Frame and Closed, and it applies
 // the ConnectResult, FrameHandled, Send and Close that the core publishes. It
@@ -25,7 +25,7 @@
 //   - Accepted with a subprotocol: the relay completes the upgrade with that
 //     subprotocol and starts to move frames.
 //   - Accepted with no subprotocol: the station offered none that the core
-//     agrees to. ocppj-ws completes the upgrade without the header and closes
+//     agrees to. ocppws completes the upgrade without the header and closes
 //     the socket at once with 1002 (OCPP-J 1.6 section 3.2), and the relay
 //     publishes Closed.
 //   - Refused: the relay refuses the upgrade with the HTTP status the core

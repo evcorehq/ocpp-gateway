@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/internal/hostname"
+	"github.com/evcorehq/ocppgateway/internal/hostname"
 )
 
 const (

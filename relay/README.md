@@ -1,25 +1,25 @@
 # relay
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/relay"
+import "github.com/evcorehq/ocppgateway/relay"
 ```
 
 Package relay joins the station WebSockets to the core. It is the working part
 of the gateway program.
 
-A [Relay] serves the station connections with ocppj-ws and moves every text
-frame between the socket and the queue, unread. It speaks the gateway contract
-of ocppapi: it publishes Connect, Frame and Closed, and it applies the
+A [Relay] serves the station connections with ocppws and moves every text frame
+between the socket and the queue, unread. It speaks the gateway contract of
+ocppapi: it publishes Connect, Frame and Closed, and it applies the
 ConnectResult, FrameHandled, Send and Close that the core publishes. It never
 parses an OCPP message and never decides whether a station may connect.
 
 The package reference also explains:
 
-- [Operators](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Operators)
-- [Connections](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Connections)
-- [Recovery](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Recovery)
-- [Telemetry](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Telemetry)
-- [Stopping](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#hdr-Stopping)
+- [Operators](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Operators)
+- [Connections](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Connections)
+- [Recovery](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Recovery)
+- [Telemetry](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Telemetry)
+- [Stopping](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#hdr-Stopping)
 
 ## Example
 
@@ -38,7 +38,7 @@ import (
     "os"
     "time"
 
-    "github.com/evcorehq/ocpp-gateway/relay"
+    "github.com/evcorehq/ocppgateway/relay"
     "github.com/evcorehq/ocppqueue/memory"
 )
 
@@ -107,24 +107,24 @@ run: <nil>
 | `MeterProvider` | `metric.MeterProvider` | MeterProvider, when not nil, gets the open connections, the connection requests and the size of the frames. No metric names a station. |
 | `StationDomain` | `string` | StationDomain is the domain whose subdomains are the slugs of the operators, in lower case. Empty means that every station belongs to the default operator. |
 | `ConnectTimeout` | `time.Duration` | ConnectTimeout is how long the relay holds an upgrade for the ConnectResult of the core. Zero means [DefaultConnectTimeout]. |
-| `ReadLimit` | `int64` | ReadLimit is the largest frame a station may send, in bytes. Zero means the ocppj-ws default, 1 MiB. |
+| `ReadLimit` | `int64` | ReadLimit is the largest frame a station may send, in bytes. Zero means the ocppws default, 1 MiB. |
 
 ## Reference
 
 | Name | What it is |
 | --- | --- |
-| [`Options`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Options) | Options change how a Relay works. |
-| [`Relay`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Relay) | Relay moves the frames of the station sockets to and from the queue. |
-| [`New`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#New) | New returns a relay for the gateway node gatewayID on queue. |
-| [`DefaultConnectTimeout`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#DefaultConnectTimeout) | DefaultConnectTimeout is how long the relay holds an upgrade for the ConnectResult of the core when Options.ConnectTimeout is zero. |
-| [`ErrEmptyMessage`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#ErrEmptyMessage) | ErrEmptyMessage is logged on Options.Logger when the core sends a message with no body that the relay knows. |
-| [`ErrStationMismatch`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#ErrStationMismatch) | ErrStationMismatch is logged on Options.Logger when the core sends a message whose operator or station id differs from the station of the connection it names. |
+| [`Options`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#Options) | Options change how a Relay works. |
+| [`Relay`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#Relay) | Relay moves the frames of the station sockets to and from the queue. |
+| [`New`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#New) | New returns a relay for the gateway node gatewayID on queue. |
+| [`DefaultConnectTimeout`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#DefaultConnectTimeout) | DefaultConnectTimeout is how long the relay holds an upgrade for the ConnectResult of the core when Options.ConnectTimeout is zero. |
+| [`ErrEmptyMessage`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#ErrEmptyMessage) | ErrEmptyMessage is logged on Options.Logger when the core sends a message with no body that the relay knows. |
+| [`ErrStationMismatch`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#ErrStationMismatch) | ErrStationMismatch is logged on Options.Logger when the core sends a message whose operator or station id differs from the station of the connection it names. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay).
-This package is part of [`ocpp-gateway`](../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay).
+This package is part of [`ocppgateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[DefaultConnectTimeout]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#DefaultConnectTimeout
-[Relay]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/relay#Relay
+[DefaultConnectTimeout]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#DefaultConnectTimeout
+[Relay]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/relay#Relay

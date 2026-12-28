@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
-	ocppjws "github.com/evcorehq/ocppj-ws"
+	"github.com/evcorehq/ocppgateway/traceparent"
+	"github.com/evcorehq/ocppws"
 )
 
 // publishTimeout bounds one Publish of the relay.
@@ -19,11 +19,11 @@ const publishTimeout = 10 * time.Second
 // once (ADR 0030 section 3).
 func (r *Relay) accept(
 	ctx context.Context,
-	handshake ocppjws.Handshake,
+	handshake ocppws.Handshake,
 ) (string, error) {
 	held := heldSlot(ctx)
 	if held == nil {
-		return "", &ocppjws.RefusalError{
+		return "", &ocppws.RefusalError{
 			StatusCode: http.StatusInternalServerError,
 		}
 	}
@@ -53,7 +53,7 @@ func (r *Relay) accept(
 			"relay: publish Connect of station %q: %w", conn.name(), err,
 		))
 
-		return "", &ocppjws.RefusalError{
+		return "", &ocppws.RefusalError{
 			StatusCode: http.StatusServiceUnavailable,
 		}
 	}
@@ -83,7 +83,7 @@ func (r *Relay) await(
 	if result.GetRefused() != nil {
 		r.remove(conn)
 
-		return "", &ocppjws.RefusalError{
+		return "", &ocppws.RefusalError{
 			StatusCode: int(result.GetRefused().GetHttpStatus()),
 		}
 	}
@@ -108,7 +108,7 @@ func (r *Relay) await(
 		r.remove(conn)
 		r.holdClosed(ctx, conn, codeAbnormalClosure, reasonConnectTimeout)
 
-		return "", &ocppjws.RefusalError{
+		return "", &ocppws.RefusalError{
 			StatusCode: http.StatusServiceUnavailable,
 		}
 	}
@@ -128,7 +128,7 @@ func (r *Relay) await(
 // connectMessage builds Connect from the facts of the HTTP request. Its
 // deprecated gateway_id stays empty: the envelope carries the node (ADR
 // 0030 section 1).
-func connectMessage(handshake ocppjws.Handshake) *gateway.Connect {
+func connectMessage(handshake ocppws.Handshake) *gateway.Connect {
 	var certificates [][]byte
 
 	if handshake.TLS != nil {

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/telemetry"
+	"github.com/evcorehq/ocppgateway/telemetry"
 )
 
 const (

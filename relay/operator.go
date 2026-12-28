@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/evcorehq/ocpp-gateway/internal/hostname"
 	"github.com/evcorehq/ocppapi/gateway"
-	ocppjws "github.com/evcorehq/ocppj-ws"
+	"github.com/evcorehq/ocppgateway/internal/hostname"
+	"github.com/evcorehq/ocppws"
 )
 
 // operator returns the slug of the operator whose endpoint URL the station
@@ -35,7 +35,7 @@ func operator(host, domain string) (string, error) {
 	}
 
 	if !hostname.ValidLabel(slug) {
-		return "", &ocppjws.RefusalError{StatusCode: http.StatusNotFound}
+		return "", &ocppws.RefusalError{StatusCode: http.StatusNotFound}
 	}
 
 	return slug, nil

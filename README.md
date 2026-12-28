@@ -1,8 +1,8 @@
 # ocpp-gateway
 
-[![CI](https://github.com/evcorehq/ocpp-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/evcorehq/ocpp-gateway/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocpp-gateway.svg)](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway)
-[![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/ocpp-gateway?logo=go)](#requirements)
+[![CI](https://github.com/evcorehq/ocppgateway/actions/workflows/ci.yml/badge.svg)](https://github.com/evcorehq/ocppgateway/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocppgateway.svg)](https://pkg.go.dev/github.com/evcorehq/ocppgateway)
+[![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/ocppgateway?logo=go)](#requirements)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 `ocpp-gateway` joins the station WebSockets to the OCPP core: it holds the
@@ -29,7 +29,7 @@ queue server. The gateway uses no database.
 | It does | It never does, and who does |
 | --- | --- |
 | Accepts station connections on its listener, with TLS for security profiles 2 and 3 | Parse or validate an OCPP-J message: `ocpp16j`, `ocpp201j`, `ocpp21j` in the core |
-| Serves the WebSocket through `ocppj-ws` | Track a pending CALL, a timeout or the message order: `ocppcore` |
+| Serves the WebSocket through `ocppws` | Track a pending CALL, a timeout or the message order: `ocppcore` |
 | Sends Connect with the handshake facts, then completes or refuses the upgrade as the core answers | Decide whether a station may connect: the core, with `ocppsecurity` |
 | Moves each text frame to the core (Frame) and back (Send), raw | Know which stations exist or pick the version engine: `evcorehq/ocpp` |
 | Reports a closed socket (Closed) and closes one on request (Close) | Define the gateway contract: `ocppapi` |
@@ -49,7 +49,7 @@ alone, by any project.
 Install the program:
 
 ```sh
-go install github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway@latest
+go install github.com/evcorehq/ocppgateway/cmd/ocpp-gateway@latest
 ```
 
 Or build the container image:
@@ -144,8 +144,8 @@ the sampling.
 
 | Package | What it holds |
 | --- | --- |
-| [`ocppgateway`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway) | The gateway settings |
-| [`relay`](relay) | The station side: serves each socket with `ocppj-ws`, publishes Connect, Frame and Closed, applies ConnectResult, FrameHandled, Send and Close, and drains on stop |
+| [`ocppgateway`](https://pkg.go.dev/github.com/evcorehq/ocppgateway) | The gateway settings |
+| [`relay`](relay) | The station side: serves each socket with `ocppws`, publishes Connect, Frame and Closed, applies ConnectResult, FrameHandled, Send and Close, and drains on stop |
 | [`telemetry`](telemetry) | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program |
 | [`traceparent`](traceparent) | Carries the trace of a message in the gateway contract (W3C Trace Context) |
 | [`cmd/ocpp-gateway`](cmd/ocpp-gateway) | The gateway program |
@@ -157,7 +157,7 @@ modules:
 
 | Module | Why |
 | --- | --- |
-| `github.com/evcorehq/ocppj-ws` | Serves the station WebSockets (transport only) |
+| `github.com/evcorehq/ocppws` | Serves the station WebSockets (transport only) |
 | `github.com/evcorehq/ocppapi` | The gateway contract messages |
 | `github.com/evcorehq/ocppsecurity` | The TLS configuration that the OCPP 1.6 Security Whitepaper asks for |
 | `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
@@ -167,12 +167,12 @@ modules:
 | `github.com/testcontainers/testcontainers-go` | Tests only: a Redis server for the integration test |
 
 The tests also use `github.com/coder/websocket`, the library under
-`ocppj-ws`, as the client side of a station socket. gRPC comes in
+`ocppws`, as the client side of a station socket. gRPC comes in
 through `ocppapi`.
 
 ## Documentation
 
-- [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway): the API
+- [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway): the API
   reference and the runnable examples.
 - [docs/](docs/README.md): design notes and architecture decision records.
 - [docs/testing.md](docs/testing.md): the testing policy: the test

@@ -189,8 +189,8 @@ package's number counts only its own tests: test code beside the code.
 
 | Package category | Floor |
 | --- | --- |
-| Primitive libraries (types, messages, OCPP-J, ocppj-ws, ocppcore, ocppapi, testkit) | 90% |
-| Engine and tools (ocpp, ocpp16, ocpp201, ocpp21, ocpp-gateway, reference-csms, ocpp-conformance, octane, virtual-evse) | 70% |
+| Primitive libraries (types, messages, OCPP-J, ocppws, ocppcore, ocppapi, testkit) | 90% |
+| Engine and tools (ocpp, ocpp16, ocpp201, ocpp21, ocppgateway, reference-csms, ocpp-conformance, octane, virtual-evse) | 70% |
 | Binaries (`cmd/*`) | 50% |
 
 An obligations registry (a table with its own test) lists every serialized
@@ -227,7 +227,7 @@ CI runs the same commands. Run `make check` before pushing.
   `testdata/`; `cmd/ocpp-gateway/main_functional_test.go` starts the
   program on a real listener and stops it.
 - Fuzz targets: none yet. The gateway reads no OCPP message; the station
-  input it will parse (identity, subprotocols) is fuzzed in `ocppj-ws`.
+  input it will parse (identity, subprotocols) is fuzzed in `ocppws`.
 - Benchmarks: none yet. "Gateway frame routing to the core" is on the
   section 7.3 list: the change that adds the routing adds its benchmark.
 - Integration tests: `relay/relay_integration_test.go` runs a restart of the

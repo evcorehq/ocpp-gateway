@@ -1,7 +1,7 @@
 # traceparent
 
 ```go
-import "github.com/evcorehq/ocpp-gateway/traceparent"
+import "github.com/evcorehq/ocppgateway/traceparent"
 ```
 
 Package traceparent carries the trace of a message in the gateway contract.
@@ -39,14 +39,14 @@ Output:
 
 | Name | What it is |
 | --- | --- |
-| [`FromContext`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/traceparent#FromContext) | FromContext returns the traceparent of the span in ctx, or "" when ctx has none. |
-| [`NewContext`](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/traceparent#NewContext) | NewContext returns ctx with the span that value names as its parent, in place of the span that ctx holds. |
+| [`FromContext`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/traceparent#FromContext) | FromContext returns the traceparent of the span in ctx, or "" when ctx has none. |
+| [`NewContext`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/traceparent#NewContext) | NewContext returns ctx with the span that value names as its parent, in place of the span that ctx holds. |
 
-The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/traceparent).
-This package is part of [`ocpp-gateway`](../README.md).
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocppgateway/traceparent).
+This package is part of [`ocppgateway`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[FromContext]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/traceparent#FromContext
-[NewContext]: https://pkg.go.dev/github.com/evcorehq/ocpp-gateway/traceparent#NewContext
+[FromContext]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/traceparent#FromContext
+[NewContext]: https://pkg.go.dev/github.com/evcorehq/ocppgateway/traceparent#NewContext
