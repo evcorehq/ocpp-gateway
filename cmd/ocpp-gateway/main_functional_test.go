@@ -8,11 +8,9 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,18 +21,17 @@ import (
 	"github.com/coder/websocket"
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppgateway"
-	"github.com/evcorehq/ocppgateway/queue"
-	"github.com/evcorehq/ocppgateway/queue/memory"
-	"github.com/evcorehq/ocppgateway/telemetry"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/memory"
 	"google.golang.org/protobuf/proto"
 )
 
 const (
-	testDatabaseURL = "postgres://localhost:5432/ocpp"
-	testCertFile    = "../../testdata/cert.pem"
-	testKeyFile     = "../../testdata/key.pem"
-	loopback        = "127.0.0.1:0"
-	startTimeout    = 5 * time.Second
+	testQueueURL = "redis://localhost:6379/0"
+	testCertFile = "../../testdata/cert.pem"
+	testKeyFile  = "../../testdata/key.pem"
+	loopback     = "127.0.0.1:0"
+	startTimeout = 5 * time.Second
 	// queueWait is how long TestRun_WaitsForTheQueue checks that no
 	// listener opens.
 	queueWait     = 500 * time.Millisecond
@@ -50,51 +47,38 @@ const (
 
 var errOpen = errors.New("cannot open the queue")
 
-// memoryQueue opens the gateway end of broker, as openPostgres opens the
-// PostgreSQL one.
+// memoryQueue opens a queue on broker, as driver.Open opens one on a server.
 func memoryQueue(broker *memory.Broker) queueOpener {
-	return func(
-		settings ocppgateway.Settings,
-		_ *telemetry.Telemetry,
-	) (queue.Gateway, func() error, error) {
-		end, err := broker.Gateway(settings.GatewayID)
-		if err != nil {
-			return nil, nil, err //nolint:wrapcheck // Test double.
+	return func(_ context.Context, address string) (ocppqueue.Queue, error) {
+		if address != testQueueURL {
+			return nil, errOpen
 		}
 
-		return end, func() error { return nil }, nil
+		return broker.Open(), nil
 	}
 }
 
 // failingQueue is an opener that fails.
 //
 //nolint:ireturn // The queue port is an interface.
-func failingQueue(
-	ocppgateway.Settings, *telemetry.Telemetry,
-) (queue.Gateway, func() error, error) {
-	return nil, nil, errOpen
+func failingQueue(context.Context, string) (ocppqueue.Queue, error) {
+	return nil, errOpen
 }
 
-// awayEnd is a gateway end whose Beat always fails, like a database
-// without the queue tables.
-type awayEnd struct {
-	queue.Gateway
+// awayQueue is a queue whose Publish always fails, like a server that is away.
+type awayQueue struct {
+	ocppqueue.Queue
 }
 
-func (awayEnd) Beat(context.Context, string) error { return errOpen }
+func (awayQueue) Publish(context.Context, string, ocppqueue.Message) error {
+	return errOpen
+}
 
-// awayQueue opens an end that never beats.
-func awayQueue(broker *memory.Broker) queueOpener {
-	open := memoryQueue(broker)
-
-	return func(
-		settings ocppgateway.Settings,
-		record *telemetry.Telemetry,
-	) (queue.Gateway, func() error, error) {
-		end, closeEnd, err := open(settings, record)
-
-		return awayEnd{Gateway: end}, closeEnd, err
-	}
+// openAway opens a queue that never takes a heartbeat.
+//
+//nolint:ireturn // The queue port is an interface.
+func openAway(context.Context, string) (ocppqueue.Queue, error) {
+	return awayQueue{Queue: memory.NewBroker().Open()}, nil
 }
 
 // program is one run of the gateway in a goroutine, on a memory broker.
@@ -104,7 +88,7 @@ type program struct {
 	stop context.CancelFunc
 	exit <-chan int
 	logs string
-	core *memory.Core
+	core *memory.Queue
 }
 
 func env(values map[string]string) func(string) string {
@@ -154,7 +138,7 @@ func start(t *testing.T, values map[string]string) program {
 	case addr := <-ready:
 		return program{
 			addr: addr, stop: cancel, exit: exit, logs: logs.Name(),
-			core: broker.Core(),
+			core: broker.Open(),
 		}
 	case code := <-exit:
 		cancel()
@@ -188,31 +172,34 @@ func (g program) stopAndCheck(t *testing.T) {
 	}
 }
 
-// fromGateway returns the next message for the core and acknowledges it.
+// fromGateway returns the next message about a station and acknowledges it. It
+// skips the heartbeats.
 func (g program) fromGateway(t *testing.T) *gateway.GatewayMessage {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), startTimeout)
 	defer cancel()
 
-	delivery, err := g.core.Receive(ctx)
-	if err != nil {
-		t.Fatalf("no message from the gateway: %v", err)
+	for {
+		delivery, err := g.core.Receive(ctx, gateway.CoreDestination)
+		if err != nil {
+			t.Fatalf("no message from the gateway: %v", err)
+		}
+
+		var input gateway.CoreInput
+
+		err = errors.Join(
+			proto.Unmarshal(delivery.Message().Body, &input),
+			delivery.Ack(ctx),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if msg := input.GetGatewayMessage(); msg != nil {
+			return msg
+		}
 	}
-
-	var msg gateway.GatewayMessage
-
-	err = proto.Unmarshal(delivery.Message().Body, &msg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = delivery.Ack(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return &msg
 }
 
 // accept answers connect with Accepted for OCPP 1.6.
@@ -237,9 +224,16 @@ func (g program) accept(t *testing.T, connect *gateway.GatewayMessage) {
 		t.Fatal(err)
 	}
 
-	err = g.core.Publish(t.Context(), queue.Message{
-		StationID: connect.GetStationId(), Node: testGatewayID, Body: body,
-	})
+	err = g.core.Publish(
+		t.Context(),
+		gateway.NodeDestination(connect.GetGatewayId(), connect.GetBootId()),
+		ocppqueue.Message{
+			Key: gateway.StationKey(
+				connect.GetOperatorSlug(), connect.GetStationId(),
+			),
+			Body: body,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +330,7 @@ func TestRun_PlainListener(t *testing.T) {
 	t.Parallel()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvQueueURL:             testQueueURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 	})
@@ -369,7 +363,7 @@ func TestRun_Telemetry(t *testing.T) {
 	defer collector.Close()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvQueueURL:             testQueueURL,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvTelemetryEndpoint:    collector.URL,
@@ -399,7 +393,7 @@ func TestRun_TLSListener(t *testing.T) {
 	t.Parallel()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvQueueURL:             testQueueURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 		ocppgateway.EnvTLSCertFile:          testCertFile,
@@ -419,7 +413,7 @@ func TestRun_TLSVersionsAndSuites(t *testing.T) {
 	t.Parallel()
 
 	running := start(t, map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvQueueURL:             testQueueURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 		ocppgateway.EnvTLSCertFile:          testCertFile,
@@ -478,14 +472,14 @@ func TestRun_WaitsForTheQueue(t *testing.T) {
 	exit := make(chan int)
 	logs := logFile(t)
 	values := map[string]string{
-		ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+		ocppgateway.EnvQueueURL:             testQueueURL,
 		ocppgateway.EnvStationListenAddress: loopback,
 		ocppgateway.EnvGatewayID:            testGatewayID,
 	}
 
 	go func() {
 		exit <- run(ctx, env(values), logs, ready,
-			awayQueue(memory.NewBroker()))
+			openAway)
 	}()
 
 	time.Sleep(queueWait)
@@ -562,22 +556,12 @@ func failCases(missing string) []failCase {
 			values: map[string]string{},
 			open:   failingQueue,
 			code:   exitSettings,
-			log:    "OCPP_DATABASE_URL: is required",
-		},
-		{
-			name: "queue URL not supported yet",
-			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-				ocppgateway.EnvQueueURL:    "nats://localhost:4222",
-			},
-			open: failingQueue,
-			code: exitSettings,
-			log:  "OCPP_QUEUE_URL: scheme nats is not supported yet",
+			log:    "OCPP_QUEUE_URL: is required",
 		},
 		{
 			name: "queue does not open",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
+				ocppgateway.EnvQueueURL: testQueueURL,
 			},
 			open: failingQueue,
 			code: exitFailure,
@@ -586,7 +570,7 @@ func failCases(missing string) []failCase {
 		{
 			name: "certificate file missing",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
+				ocppgateway.EnvQueueURL:    testQueueURL,
 				ocppgateway.EnvTLSCertFile: missing,
 				ocppgateway.EnvTLSKeyFile:  missing,
 			},
@@ -597,7 +581,7 @@ func failCases(missing string) []failCase {
 		{
 			name: "listen address invalid",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL:          testDatabaseURL,
+				ocppgateway.EnvQueueURL:             testQueueURL,
 				ocppgateway.EnvStationListenAddress: "127.0.0.1:-1",
 			},
 			open: memoryQueue(memory.NewBroker()),
@@ -670,95 +654,6 @@ type fakeDrainer struct {
 }
 
 func (f fakeDrainer) Drain(context.Context) error { return f.err }
-
-// postgresSettings are settings for openPostgres with databaseURL.
-func postgresSettings(
-	t *testing.T, databaseURL, gatewayID string,
-) ocppgateway.Settings {
-	t.Helper()
-
-	parsed, err := url.Parse(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return ocppgateway.Settings{
-		DatabaseURL:          parsed,
-		QueueURL:             nil,
-		TelemetryEndpoint:    nil,
-		GatewayID:            gatewayID,
-		StationListenAddress: loopback,
-		TLSCertFile:          "",
-		TLSKeyFile:           "",
-		TLSCertDir:           "",
-		StationDomain:        "",
-		StationCAFile:        "",
-		LogLevel:             slog.LevelInfo,
-	}
-}
-
-// noTelemetry is the telemetry of a program without a collector.
-func noTelemetry(t *testing.T) *telemetry.Telemetry {
-	t.Helper()
-
-	record, err := telemetry.Start(t.Context(), telemetry.Config{
-		Endpoint:  nil,
-		LogOutput: io.Discard,
-		Service:   serviceName,
-		Version:   version(),
-		Instance:  testGatewayID,
-		LogLevel:  slog.LevelInfo,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return record
-}
-
-// openPostgres opens no connection before the first call, so it works
-// without a database.
-func TestOpenPostgres(t *testing.T) {
-	t.Parallel()
-
-	end, closeEnd, err := openPostgres(
-		postgresSettings(t, testDatabaseURL, testGatewayID),
-		noTelemetry(t),
-	)
-	if err != nil || end == nil {
-		t.Fatalf("openPostgres = %v, %v, want an end", end, err)
-	}
-
-	err = closeEnd()
-	if err != nil {
-		t.Errorf("close: %v", err)
-	}
-}
-
-// pgx checks the database URL.
-func TestOpenPostgres_BadURL(t *testing.T) {
-	t.Parallel()
-
-	_, _, err := openPostgres(
-		postgresSettings(t, testDatabaseURL+"?sslmode=bogus", testGatewayID),
-		noTelemetry(t),
-	)
-	if err == nil || !strings.Contains(err.Error(), "database URL") {
-		t.Errorf("openPostgres = %v, want a database URL error", err)
-	}
-}
-
-// The queue needs a gateway id.
-func TestOpenPostgres_NoGatewayID(t *testing.T) {
-	t.Parallel()
-
-	_, _, err := openPostgres(
-		postgresSettings(t, testDatabaseURL, ""), noTelemetry(t),
-	)
-	if err == nil {
-		t.Error("openPostgres = nil, want an error")
-	}
-}
 
 func TestRunServer_Errors(t *testing.T) {
 	t.Parallel()

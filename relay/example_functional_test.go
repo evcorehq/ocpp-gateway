@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/evcorehq/ocppgateway/queue/memory"
 	"github.com/evcorehq/ocppgateway/relay"
+	"github.com/evcorehq/ocppqueue/memory"
 )
 
 // Values of the example program.
@@ -23,19 +23,12 @@ const (
 )
 
 // A gateway program runs the relay, opens the station listener once the
-// relay is ready, and drains the relay when it stops. The program uses the
-// PostgreSQL queue; this example uses the in-memory one.
+// relay is ready, and drains the relay when it stops. The program opens
+// the queue with package driver of ocppqueue; this example keeps it in memory.
 func Example() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	end, err := memory.NewBroker().Gateway("gateway-1")
-	if err != nil {
-		fmt.Println(err)
-
-		return
-	}
-
-	stations := relay.New(end, "gateway-1", relay.Options{
+	stations := relay.New(memory.NewBroker().Open(), "gateway-1", relay.Options{
 		Logger:         logger,
 		TracerProvider: nil, // package telemetry gives both providers
 		MeterProvider:  nil,
@@ -52,7 +45,6 @@ func Example() {
 	// The first beat is on the queue: stations may connect.
 	<-stations.Ready()
 
-	//nolint:exhaustruct_v5 // The other fields keep the net/http defaults.
 	server := &http.Server{
 		Addr:              ":9000",
 		Handler:           stations,
@@ -62,7 +54,7 @@ func Example() {
 	_ = server // server.ListenAndServe() serves the stations.
 
 	// On stop: drain the sockets, then stop beating and receiving.
-	err = stations.Drain(context.Background())
+	err := stations.Drain(context.Background())
 
 	cancel()
 

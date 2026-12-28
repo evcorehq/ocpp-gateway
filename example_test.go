@@ -11,8 +11,8 @@ import (
 // A program usually passes os.Getenv. This example passes a fixed map.
 func ExampleLoadSettings() {
 	values := map[string]string{
-		"OCPP_DATABASE_URL": "postgres://localhost:5432/ocpp",
-		"OCPP_LOG_LEVEL":    "debug",
+		"OCPP_QUEUE_URL": "redis://localhost:6379/0",
+		"OCPP_LOG_LEVEL": "debug",
 	}
 
 	settings, err := ocppgateway.LoadSettings(
@@ -25,12 +25,12 @@ func ExampleLoadSettings() {
 	}
 
 	fmt.Println("listen:", settings.StationListenAddress)
-	fmt.Println("queue in PostgreSQL:", settings.QueueURL == nil)
+	fmt.Println("queue:", settings.QueueURL)
 	fmt.Println("wss:", settings.TLSEnabled())
 	fmt.Println("log level:", settings.LogLevel)
 	// Output:
 	// listen: :9000
-	// queue in PostgreSQL: true
+	// queue: redis://localhost:6379/0
 	// wss: false
 	// log level: DEBUG
 }
@@ -40,5 +40,5 @@ func ExampleLoadSettings_invalid() {
 	_, err := ocppgateway.LoadSettings(func(string) string { return "" })
 	fmt.Println(err)
 	// Output:
-	// invalid settings: OCPP_DATABASE_URL: is required
+	// invalid settings: OCPP_QUEUE_URL: is required
 }

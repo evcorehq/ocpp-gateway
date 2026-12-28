@@ -1,27 +1,26 @@
 // Package relay joins the station WebSockets to the core. It is the working
 // part of the gateway program.
 //
-// A [Relay] serves the station connections with ocppws and moves every
-// text frame between the socket and the queue of package queue, unread. It
-// speaks the gateway contract of ocppapi: it publishes Connect, Frame and
-// Closed, and it applies the ConnectResult, Send and Close that the core
-// publishes. It never parses an OCPP message and never decides whether a
-// station may connect.
+// A [Relay] serves the station connections with ocppws and moves every text
+// frame between the socket and the queue, unread. It speaks the gateway
+// contract of ocppapi: it publishes Connect, Frame and Closed, and it applies
+// the ConnectResult, FrameHandled, Send and Close that the core publishes. It
+// never parses an OCPP message and never decides whether a station may connect.
 //
 // # Operators
 //
 // Several operators can share one engine, and two of them can use the same
-// station identity (ADR 0040). The host name of the request names the operator:
-// with [Options.StationDomain] "example.com", a station of the operator with
-// the slug "energia-sur" connects to energia-sur.example.com. A host name
-// outside the domain belongs to the operator "default". A deeper name below
-// the domain gives 404. The core refuses an operator that does not exist.
+// station identity ([ADR 0040]). The host name of the request names the
+// operator: with [Options.StationDomain] "example.com", a station of the
+// operator with the slug "energia-sur" connects to energia-sur.example.com. A
+// host name outside the domain belongs to the operator "default". A deeper name
+// below the domain gives 404. The core refuses an operator that does not exist.
 //
 // # Connections
 //
-// For each WebSocket upgrade the relay gives the socket a new connection id
-// and publishes Connect with the facts of the HTTP request. It holds the
-// upgrade until the core answers with ConnectResult:
+// For each WebSocket upgrade the relay gives the socket a new connection id and
+// publishes Connect with the facts of the HTTP request. It holds the upgrade
+// until the core answers with ConnectResult:
 //
 //   - Accepted with a subprotocol: the relay completes the upgrade with that
 //     subprotocol and starts to move frames.
@@ -31,56 +30,63 @@
 //     publishes Closed.
 //   - Refused: the relay refuses the upgrade with the HTTP status the core
 //     names, for example 404 for an unknown station (OCPP-J 1.6 section 3.2).
-//   - No answer within [Options.ConnectTimeout]: the relay refuses the
-//     upgrade with 503 Service Unavailable, publishes Closed, and the
-//     station tries again later.
+//   - No answer within [Options.ConnectTimeout]: the relay refuses the upgrade
+//     with 503 Service Unavailable, publishes Closed, and the station tries
+//     again later.
 //
 // A connection id is never reused. The relay drops a message from the core
 // whose connection id names a socket that is already closed.
 //
 // Every message to the core carries the slug of the operator, the station id,
 // the connection id, the gateway node and the agreed subprotocol, so a core
-// without a record of the station rebuilds the link from any message (ADR 0030
-// section 4).
-// A Frame also carries the time the relay read it.
+// without a record of the station rebuilds the link from any message ([ADR
+// 0030] section 4). A Frame also carries the time the relay read it.
 //
 // # Recovery
 //
-// The relay keeps a station's socket open while the core is away (ADR 0030
-// sections 2 and 3). The frames wait in the queue, and the core takes them
-// in order when it is back. While the queue itself is down, they wait in
-// memory and go out in order when it works again. The socket closes with
-// 1011 "core unavailable", and the station goes offline as the spec allows,
-// when the frames of the station that no core has taken reach one of these
+// The relay keeps a station's socket open while the core is away ([ADR 0030]
+// sections 2 and 3). The frames wait in the queue, and the core takes them in
+// order when it is back. While the queue itself is down, they wait in memory
+// and go out in order when it works again. The socket closes with 1011 "core
+// unavailable", and the station goes offline as the spec allows, when the
+// frames of the station that the core is not done with reach one of these
 // limits:
 //
 //   - the oldest is 30 seconds old: the station's own CALL has timed out;
 //   - 16 frames wait: a station has one CALL in flight;
 //   - 2 MiB wait: two frames of the largest size.
 //
-// [Relay.Run] beats for the node every 10 seconds with a boot id that is
-// new for each process (ADR 0030 section 5). When no beat has reached the
-// queue for 20 seconds, the relay closes every socket with 1011 and the
-// stations connect again. The core closes the node's links at 30 seconds,
-// so the sockets are gone first and no frame of a closed link follows.
+// Each Frame has a number, and the core ends it with FrameHandled. So the relay
+// counts these frames without a question to the queue.
 //
-// The queue may deliver a message of the core twice. The relay writes it
-// to the socket once: it checks the sequence of each delivery.
+// [Relay.Run] sends the heartbeat of the node every 10 seconds, with a boot id
+// that is new for each process ([ADR 0030] section 5). The core answers to the
+// queue destination of that boot id. When no beat has reached the queue for 20
+// seconds, the relay closes every socket with 1011 and the stations connect
+// again. The core closes the node's links at 30 seconds, so the sockets are
+// gone first and no frame of a closed link follows.
+//
+// The queue may deliver a message of the core twice. The relay writes it to the
+// socket once: it checks the id of each delivery.
 //
 // # Telemetry
 //
-// [Options] takes a logger and the OpenTelemetry providers of the program.
-// Each connection request, each frame and each close is one trace (ADR 0037).
-// A connection is not a trace, because it can stay open for weeks: the
-// attribute ocpp.connection_id joins its messages. The trace of a message goes
-// to the core in its traceparent, and the relay goes on with the trace of each
-// message of the core. The relay ignores the traceparent header of a station:
-// a station is not trusted. Nothing records a frame or an Authorization
-// header, and no metric names a station.
+// [Options] takes a logger and the OpenTelemetry providers of the program. Each
+// connection request, each frame and each close is one trace ([ADR 0037]). A
+// connection is not a trace, because it can stay open for weeks: the attribute
+// ocpp.connection_id joins its messages. The trace of a message goes to the
+// core in its traceparent, and the relay goes on with the trace of each message
+// of the core. The relay ignores the traceparent header of a station: a station
+// is not trusted. Nothing records a frame or an Authorization header, and no
+// metric names a station.
 //
 // # Stopping
 //
-// [Relay.Drain] stops the relay: it refuses every new upgrade with 503,
-// closes each open socket with 1001 Going Away (RFC 6455 section 7.4.1),
-// publishes Closed for each, and waits until every connection has ended.
+// [Relay.Drain] stops the relay: it refuses every new upgrade with 503, closes
+// each open socket with 1001 Going Away (RFC 6455 section 7.4.1), publishes
+// Closed for each, and waits until every connection has ended.
+//
+// [ADR 0030]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0030-gateway-link-recovery-and-contract.md
+// [ADR 0037]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0037-opentelemetry.md
+// [ADR 0040]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0040-operators.md
 package relay

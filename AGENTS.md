@@ -1,12 +1,12 @@
 # AGENTS.md
 
-This file is for people and coding agents who change `ocppgateway`. It lists
+This file is for people and coding agents who change `ocpp-gateway`. It lists
 the tools you need, the commands to run and the rules of the project.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains the pull request process.
 
 ## What this repository is
 
-`ocppgateway` joins the station WebSockets to the OCPP core: it holds the
+`ocpp-gateway` joins the station WebSockets to the OCPP core: it holds the
 sockets and moves raw OCPP-J text through a queue, unread.
 
 What belongs here:
@@ -17,12 +17,6 @@ What belongs here:
 - The root package `ocppgateway`: the gateway settings.
 - Package `relay`: the station side of the gateway contract. It serves the
   sockets through ocppws and moves frames to and from the queue, unread.
-- The package `queue`: the queue port that carries the gateway contract. The
-  core imports it too (ADR 0030 of evcorehq/ocpp), so it imports nothing but
-  the standard library.
-- Queue backends, each in its own sub-package: `queue/memory` for tests and
-  embedding, `queue/postgres` by default, NATS JetStream or Kafka by
-  setting. Each backend passes the checks of `queue/queuetest`.
 - Draining: on stop, take no new station and close the sockets a few at a
   time.
 
@@ -31,11 +25,14 @@ Coverage: each package stays above the floor of docs/testing.md
 
 What belongs to another piece. Do not add it here:
 
+- The queue port and its drivers:
+  [ocppqueue](https://github.com/evcorehq/ocppqueue).
+- A database: the gateway has none.
 - Serving the WebSocket, the station identity from the URL, ping, pong,
   compression and the size limit:
   [ocppws](https://github.com/evcorehq/ocppws).
-- The gateway contract messages (Connect, ConnectResult, Frame, Send, Closed,
-  Close): [ocppapi](https://github.com/evcorehq/ocppapi).
+- The gateway contract messages (Connect, ConnectResult, Frame, FrameHandled,
+  Send, Closed, Close, NodeHeartbeat): [ocppapi](https://github.com/evcorehq/ocppapi).
 - Parsing or validating an OCPP-J message:
   [ocpp16j](https://github.com/evcorehq/ocpp16j),
   [ocpp201j](https://github.com/evcorehq/ocpp201j),
@@ -58,8 +55,8 @@ reading the spec.
 | Connection URL | The `ws` or `wss` URL a station connects to (OCPP-J 3.1.1) |
 | Subprotocol | The OCPP version the station offers in the WebSocket handshake (OCPP-J 3.1.2) |
 | Frame | One WebSocket text frame that holds one OCPP-J message |
-| Gateway contract | The six messages between gateway and core: Connect, ConnectResult, Frame, Send, Closed, Close |
-| Queue port | The interface that carries the gateway contract, keyed by station identity |
+| Gateway contract | The messages between gateway and core: Connect, ConnectResult, Frame, FrameHandled, Send, Closed, Close and NodeHeartbeat |
+| Queue port | The interface of `ocppqueue` that carries the gateway contract, keyed by operator and station identity |
 | Security profile | The TLS and authentication level of a station connection (1.6 Security Whitepaper, 2.x Part 2) |
 
 ## Prerequisites
@@ -76,7 +73,7 @@ reading the spec.
   [golines](https://github.com/segmentio/golines) and
   [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`).
 - For `make test-integration` and `make test-coverage`: Docker. The
-  integration tests start PostgreSQL 19 with Testcontainers
+  integration tests start a Redis server with Testcontainers
   (docs/testing.md section 5).
 
 `make api-diff`, `make release-check`, `make test-coverage` and
@@ -93,7 +90,7 @@ The `Makefile` is the same in every Go repository of the engine.
 | `make check` | Lint, unit, functional and integration tests, and build: what CI checks |
 | `make test-unit` | Unit tests only (`*_test.go`, `-tags=unit`) |
 | `make test-functional` | Functional tests only (`*_functional_test.go`, `-tags=functional`) |
-| `make test-integration` | Integration tests only (`*_integration_test.go`, `-tags=integration`), on PostgreSQL 19 in Docker |
+| `make test-integration` | Integration tests only (`*_integration_test.go`, `-tags=integration`), on a Redis server in Docker |
 | `make test-race` | Every level with the race detector |
 | `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
 | `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
@@ -126,7 +123,7 @@ The `Makefile` is the same in every Go repository of the engine.
   table of the README, with its reason. Logging is `log/slog`. Tests use
   `testing` only: no testify.
 - **One way imports.** Pieces import from the low pieces up to the two
-  programs. No piece imports `ocppgateway` or `evcorehq/ocpp`.
+  programs. No piece imports `ocpp-gateway` or `evcorehq/ocpp`.
 - **Domain code is pure.** Domain packages import only the OCPP primitive
   libraries. They know no SQL, no gRPC, no queue and no websocket. Stores,
   queues and APIs are ports, with adapters in their own sub-packages.

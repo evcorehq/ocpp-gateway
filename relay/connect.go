@@ -34,13 +34,10 @@ func (r *Relay) accept(
 	}
 
 	conn := newConnection(
-		slug, handshake.Identity, r.ids.next(time.Now()), r.gatewayID,
+		slug, handshake.Identity, r.ids.next(time.Now()), r.gatewayID, r.boot,
 	)
 	held.asked = conn
 	r.add(conn)
-
-	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
-	defer cancel()
 
 	msg := conn.envelope()
 	msg.Body = &gateway.GatewayMessage_Connect{
@@ -49,7 +46,7 @@ func (r *Relay) accept(
 
 	msg.Traceparent = traceparent.FromContext(ctx)
 
-	err = r.queue.Publish(publishCtx, encode(conn, msg))
+	err = r.publishInput(ctx, conn.key(), stationInput(msg))
 	if err != nil {
 		r.remove(conn)
 		r.report(ctx, fmt.Errorf(

@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocppapi/gateway"
-	"github.com/evcorehq/ocppgateway/queue"
 	"github.com/evcorehq/ocppws"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // outboxLimit is how many messages of the core may wait for one socket.
@@ -38,68 +38,81 @@ type outgoing struct {
 	span trace.Span
 }
 
+// waitingFrame is a frame of the station that the core is not done with.
+type waitingFrame struct {
+	at     time.Time
+	number uint64
+	size   int64
+}
+
 // connection is one station socket, from its upgrade request to its close.
 //
 // Toward the station it holds the outbox: the Send and Close of the core,
 // in order. Toward the core it holds the messages that wait for the queue,
-// in order, and the last backlog the queue reported for the station.
+// in order, and knows the frames that the core is not done with.
 type connection struct {
-	socket      *ocppws.Conn
-	result      chan *gateway.ConnectResult
-	wake        chan struct{}
-	upWake      chan struct{}
-	backlogAt   time.Time
-	id          string
-	operator    string
-	station     string
-	gatewayID   string
-	subprotocol string
-	closeReason string
-	outbox      []outgoing
-	held        []pending
-	backlog     queue.Backlog
-	heldBytes   int64
-	lastSeq     int64
-	closeCode   int
-	mu          sync.Mutex
-	full        bool
-	final       bool
-	dirty       bool
+	socket       *ocppws.Conn
+	result       chan *gateway.ConnectResult
+	wake         chan struct{}
+	upWake       chan struct{}
+	id           string
+	operator     string
+	station      string
+	gatewayID    string
+	bootID       string
+	lastID       string
+	subprotocol  string
+	closeReason  string
+	outbox       []outgoing
+	held         []pending
+	waiting      []waitingFrame
+	waitingBytes int64
+	frames       uint64
+	closeCode    int
+	mu           sync.Mutex
+	full         bool
+	final        bool
 }
 
 // newConnection returns a connection of the station of operator with
 // connectionID.
 func newConnection(
-	operator, station, connectionID, gatewayID string,
+	operator, station, connectionID, gatewayID, bootID string,
 ) *connection {
 	return &connection{
-		socket:      nil,
-		result:      make(chan *gateway.ConnectResult, signalBuffer),
-		wake:        make(chan struct{}, signalBuffer),
-		upWake:      make(chan struct{}, signalBuffer),
-		backlogAt:   time.Time{},
-		id:          connectionID,
-		operator:    operator,
-		station:     station,
-		gatewayID:   gatewayID,
-		subprotocol: "",
-		closeReason: "",
-		outbox:      nil,
-		held:        nil,
-		backlog:     queue.Backlog{Messages: none, Bytes: none, Oldest: none},
-		heldBytes:   none,
-		lastSeq:     none,
-		closeCode:   noCode,
-		mu:          sync.Mutex{},
-		full:        false,
-		final:       false,
-		dirty:       false,
+		socket:       nil,
+		result:       make(chan *gateway.ConnectResult, signalBuffer),
+		wake:         make(chan struct{}, signalBuffer),
+		upWake:       make(chan struct{}, signalBuffer),
+		id:           connectionID,
+		operator:     operator,
+		station:      station,
+		gatewayID:    gatewayID,
+		bootID:       bootID,
+		lastID:       "",
+		subprotocol:  "",
+		closeReason:  "",
+		outbox:       nil,
+		held:         nil,
+		waiting:      nil,
+		waitingBytes: none,
+		frames:       none,
+		closeCode:    noCode,
+		mu:           sync.Mutex{},
+		full:         false,
+		final:        false,
 	}
 }
 
-// name returns the name of the station on the queue.
+// name returns the name of the station in errors: its operator and its
+// identity.
 func (c *connection) name() string {
-	return queue.StationID(c.operator, c.station)
+	return c.operator + "/" + c.station
+}
+
+// key returns the queue key of the station.
+func (c *connection) key() string {
+	return gateway.StationKey(c.operator, c.station)
 }
 
 // agree records the subprotocol the core agreed to for conn.
@@ -134,31 +147,63 @@ func (c *connection) envelope() *gateway.GatewayMessage {
 		Subprotocol:  c.subprotocol,
 		Traceparent:  "",
 		OperatorSlug: c.operator,
+		BootId:       c.bootID,
 	}
 }
 
-// fresh reports whether a message of the core with sequence seq is new for
-// conn, and records it. The queue gives each message of a station a
-// growing sequence, and the same one when it delivers it again (ADR 0030
-// section 7).
-func (c *connection) fresh(seq int64) bool {
+// fresh reports whether the message of the core with messageID is new for
+// conn, and records it. The queue delivers a message again before any later one
+// of the station, so the last id is enough to know a repeat.
+func (c *connection) fresh(messageID string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if seq <= c.lastSeq {
+	if messageID == c.lastID {
 		return false
 	}
 
-	c.lastSeq = seq
+	c.lastID = messageID
 
 	return true
+}
+
+// frame returns the next Frame of the station and counts it as waiting, until
+// the core says that it is done with it.
+func (c *connection) frame(data []byte) *gateway.Frame {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	now := time.Now()
+
+	c.frames++
+	c.waiting = append(c.waiting, waitingFrame{
+		at: now, number: c.frames, size: int64(len(data)),
+	})
+	c.waitingBytes += int64(len(data))
+
+	// The receive time is the time of the frame for the core, also when it
+	// waited in the queue (ocppapi Frame.received_at).
+	return &gateway.Frame{
+		Data: data, ReceivedAt: timestamppb.New(now), Number: c.frames,
+	}
+}
+
+// handled records that the core is done with frame number and every earlier
+// one.
+func (c *connection) handled(number uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for len(c.waiting) > none && c.waiting[first].number <= number {
+		c.waitingBytes -= c.waiting[first].size
+		c.waiting = c.waiting[afterFirst:]
+	}
 }
 
 // enqueue adds one message for the queue, after the earlier ones.
 func (c *connection) enqueue(msg pending) {
 	c.mu.Lock()
 	c.held = append(c.held, msg)
-	c.heldBytes += int64(len(msg.msg.Body))
 	c.final = c.final || msg.final
 	c.mu.Unlock()
 
@@ -191,8 +236,6 @@ func (c *connection) published() bool {
 
 	done := c.held[first]
 	c.held = c.held[afterFirst:]
-	c.heldBytes -= int64(len(done.msg.Body))
-	c.dirty = true
 
 	return done.final
 }
@@ -216,46 +259,20 @@ func (c *connection) ending() bool {
 	return c.final
 }
 
-// waiting reports whether a message of conn may still wait for the core:
-// one is held, one was published since the last backlog, or the last
-// backlog was not empty.
-func (c *connection) waiting() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return len(c.held) > none || c.dirty || c.backlog.Messages > none
-}
-
-// setBacklog records the backlog the queue reported now.
-func (c *connection) setBacklog(backlog queue.Backlog) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	c.backlog = backlog
-	c.backlogAt = time.Now()
-	c.dirty = false
-}
-
-// over reports whether the messages that no core has taken yet reach a
-// limit of ADR 0030 section 2 at now: their count, their size or the age
-// of the oldest. They are the held ones and the backlog of the queue.
+// over reports whether the frames that the core is not done with reach a
+// limit of ADR 0030 section 2 at now: their count, their size or the age of
+// the oldest.
 func (c *connection) over(bounds limits, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	var oldest time.Duration
-
-	if len(c.held) > none {
-		oldest = now.Sub(c.held[first].at)
+	if len(c.waiting) == none {
+		return false
 	}
 
-	if c.backlog.Messages > none {
-		oldest = max(oldest, c.backlog.Oldest+now.Sub(c.backlogAt))
-	}
-
-	return len(c.held)+c.backlog.Messages >= bounds.frames ||
-		c.heldBytes+c.backlog.Bytes >= bounds.bytes ||
-		oldest >= bounds.age
+	return len(c.waiting) >= bounds.frames ||
+		c.waitingBytes >= bounds.bytes ||
+		now.Sub(c.waiting[first].at) >= bounds.age
 }
 
 // answer hands the ConnectResult of the core to the waiting upgrade. A

@@ -1,11 +1,11 @@
-# ocppgateway
+# ocpp-gateway
 
 [![CI](https://github.com/evcorehq/ocppgateway/actions/workflows/ci.yml/badge.svg)](https://github.com/evcorehq/ocppgateway/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocppgateway.svg)](https://pkg.go.dev/github.com/evcorehq/ocppgateway)
 [![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/ocppgateway?logo=go)](#requirements)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`ocppgateway` joins the station WebSockets to the OCPP core: it holds the
+`ocpp-gateway` joins the station WebSockets to the OCPP core: it holds the
 sockets and moves raw OCPP-J text through a queue, unread.
 
 > **Status:** in development, before v1.0.0. The API can change in any
@@ -14,16 +14,17 @@ sockets and moves raw OCPP-J text through a queue, unread.
 
 ## Overview
 
-`ocppgateway` is the program that holds the WebSocket connections of the
+`ocpp-gateway` is the program that holds the WebSocket connections of the
 charging stations. It always runs apart from the core (`evcorehq/ocpp`), so a
 restart or a deploy of the core does not drop a single station connection.
 
 The gateway moves OCPP-J text frames between each station and the core, and
 reads none of them. The two programs talk through a queue, keyed by the
 operator and the station identity. Each message on the queue is one message of
-the gateway contract: Connect, ConnectResult, Frame, Send, Closed and Close.
-PostgreSQL carries the queue by default; NATS JetStream or Kafka take over by
-setting.
+the gateway contract: Connect, ConnectResult, Frame, FrameHandled, Send, Closed,
+Close and the heartbeat of the node. The queue is the port of
+[ocppqueue](https://github.com/evcorehq/ocppqueue), and one setting selects the
+queue server. The gateway uses no database.
 
 | It does | It never does, and who does |
 | --- | --- |
@@ -34,12 +35,14 @@ setting.
 | Reports a closed socket (Closed) and closes one on request (Close) | Define the gateway contract: `ocppapi` |
 | Drains before it stops: takes no new station and closes its sockets a few at a time | Hold any OCPP session state |
 
-`ocppgateway` is one piece of the evcore OCPP engine. Every piece can be used
+`ocpp-gateway` is one piece of the evcore OCPP engine. Every piece can be used
 alone, by any project.
 
 ## Requirements
 
 - Go 1.26 or later.
+- A Redis or Valkey server for the queue, which the core uses too. It needs
+  `appendonly yes` and `maxmemory-policy noeviction`, so it loses no message.
 
 ## Install
 
@@ -58,7 +61,7 @@ docker build -t ocpp-gateway .
 ## Usage
 
 ```sh
-OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp-gateway
+OCPP_QUEUE_URL=redis://localhost:6379/0 ocpp-gateway
 ```
 
 The gateway reads its settings from environment variables. Each setting
@@ -67,8 +70,7 @@ SIGINT or SIGTERM.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `OCPP_DATABASE_URL` | Yes | PostgreSQL 19 or later. It also carries the queue unless `OCPP_QUEUE_URL` is set |
-| `OCPP_QUEUE_URL` | No | NATS JetStream (`nats://`) or Kafka (`kafka://`) for the queue. Empty: the queue runs in PostgreSQL |
+| `OCPP_QUEUE_URL` | Yes | The queue server: Redis or Valkey, as `redis://`, `rediss://` with TLS, or `unix://` for a Unix socket. The core must use the same one |
 | `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name, so a node that restarts in place keeps its id |
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
 | `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
@@ -100,15 +102,12 @@ new or changed file at the next connection, without a restart. When it cannot
 use a file, it logs a warning and keeps the last good certificate.
 
 One gateway serves one port, plain or TLS. For stations on security profile 0
-or 1 next to stations on profile 2, run two gateways on the same database. The
+or 1 next to stations on profile 2, run two gateways on the same queue server. The
 core checks the profile and the password of each station.
 
-The queue runs in PostgreSQL, on the database of `OCPP_DATABASE_URL`. The
-core creates the queue tables (`queue_message`, `queue_node`) with its
-migrations; the gateway creates none and waits for them. It opens the
-station listener only after its first heartbeat on the queue, so a station
-never connects to a node that cannot reach the core. `OCPP_QUEUE_URL` is
-refused for now: NATS JetStream and Kafka come later.
+The gateway opens the station listener only after its first heartbeat is on the
+queue, so a station never connects to a node that cannot reach the core. When
+the queue server does not answer at the start, the gateway exits with code 1.
 
 On SIGINT or SIGTERM the gateway takes no new station, closes every socket
 with `1001 Going Away`, tells the core with Closed, and exits within 10
@@ -118,7 +117,8 @@ does not answer adds up to 3 seconds.
 While the core is away, every socket stays open: the frames of a station
 wait in the queue, or in memory while the queue itself is down, and go out
 in order when it is back. A socket closes with `1011` only past 30 seconds,
-16 frames or 2 MiB (ADR 0030 section 2).
+16 frames or 2 MiB (ADR 0030 section 2). A frame counts until the core says that
+it is done with it (FrameHandled).
 
 ## Telemetry
 
@@ -126,16 +126,16 @@ The gateway records what it does with [OpenTelemetry](https://opentelemetry.io/)
 (ADR 0037 of `evcorehq/ocpp`):
 
 - **Traces**: one for each connection request, frame, close and node
-  heartbeat, with its SQL queries. The trace goes on in the core.
+  heartbeat. The trace goes on in the core.
 - **Metrics**: open connections, connection requests by HTTP status, frame
-  size by direction, query duration, database connections and the Go runtime.
+  size by direction and the Go runtime.
   No metric names a station.
 - **Logs**: one line when a station connects, is refused or closes, and one for
   each problem. Each line written for a message has its `trace_id`, also
   without a collector.
 
-The gateway never records a frame, an Authorization header, a certificate or
-the arguments of a query. It records every trace: do the sampling, and the
+The gateway never records a frame, an Authorization header or a certificate. It
+records every trace: do the sampling, and the
 login to a commercial backend, in the collector. The `OTEL_EXPORTER_*` and
 `OTEL_TRACES_SAMPLER` variables have no effect on the endpoint, the headers or
 the sampling.
@@ -144,14 +144,11 @@ the sampling.
 
 | Package | What it holds |
 | --- | --- |
-| `ocppgateway` | The gateway settings |
-| `queue` | The queue port that carries the gateway contract, shared by the gateway and the core: order per station, one consumer per station at a time, at least once, a sequence per message, the station lock of the Command API, node heartbeats with a boot id, and the backlog of a station (ADR 0030 of `evcorehq/ocpp`) |
-| `queue/memory` | The in-memory backend, for tests and for programs that run both ends in one process |
-| `queue/postgres` | The PostgreSQL 19 backend, the default: tables `queue_message` and `queue_node`, created by its migrations, which the core runs with golang-migrate (version table `migration_queue`) |
-| `queue/queuetest` | The checks every queue backend must pass |
-| `relay` | The station side: serves each socket with `ocppws`, publishes Connect, Frame and Closed, applies ConnectResult, Send and Close, and drains on stop |
-| `telemetry` | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program, and the tracer of its SQL queries |
-| `traceparent` | Carries the trace of a message in the gateway contract (W3C Trace Context) |
+| [`ocppgateway`](https://pkg.go.dev/github.com/evcorehq/ocppgateway) | The gateway settings |
+| [`relay`](relay) | The station side: serves each socket with `ocppws`, publishes Connect, Frame and Closed, applies ConnectResult, FrameHandled, Send and Close, and drains on stop |
+| [`telemetry`](telemetry) | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program |
+| [`traceparent`](traceparent) | Carries the trace of a message in the gateway contract (W3C Trace Context) |
+| [`cmd/ocpp-gateway`](cmd/ocpp-gateway) | The gateway program |
 
 ## Dependencies
 
@@ -164,15 +161,14 @@ modules:
 | `github.com/evcorehq/ocppapi` | The gateway contract messages |
 | `github.com/evcorehq/ocppsecurity` | The TLS configuration that the OCPP 1.6 Security Whitepaper asks for |
 | `google.golang.org/protobuf` | Encodes the gateway contract messages on the queue |
-| `github.com/jackc/pgx/v5` | The program only: the PostgreSQL driver behind `database/sql` (ADR 0020 of `evcorehq/ocpp`) |
+| `github.com/evcorehq/ocppqueue` | The queue port, and in the program its drivers for Redis and Valkey |
 | `go.opentelemetry.io/otel` | The OpenTelemetry API, which `relay` and `traceparent` use, and the SDK and OTLP/HTTP exporters, which only `telemetry` uses (ADR 0037 of `evcorehq/ocpp`) |
 | `go.opentelemetry.io/contrib` | `telemetry` only: the bridge from `log/slog` and the metrics of the Go runtime |
-| `github.com/evcorehq/testkit` | Tests only: a PostgreSQL 19 database per integration test, through testcontainers-go (ADR 0029 of `evcorehq/ocpp`) |
+| `github.com/testcontainers/testcontainers-go` | Tests only: a Redis server for the integration test |
 
 The tests also use `github.com/coder/websocket`, the library under
 `ocppws`, as the client side of a station socket. gRPC comes in
-through `ocppapi`. The PostgreSQL backend uses `database/sql` only, so
-any driver can run it; the program opens it with pgx.
+through `ocppapi`.
 
 ## Documentation
 

@@ -6,7 +6,9 @@ import "github.com/evcorehq/ocppgateway/telemetry"
 
 Package telemetry sets up OpenTelemetry for the programs of the engine: the
 gateway and the core. It sends their traces, metrics and logs to one OTLP/HTTP
-collector (ADR 0037 of github.com/evcorehq/ocpp).
+collector ([ADR
+0037](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0037-opentelemetry.md)
+of github.com/evcorehq/ocpp).
 
 A program calls [Start] once and gives the providers of the [Telemetry] to the
 packages that record: they use only the OpenTelemetry API. It stops with
@@ -89,8 +91,6 @@ true
 
 | Name | What it is |
 | --- | --- |
-| [`NewQueryTracer`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#NewQueryTracer) | NewQueryTracer returns the tracer to set on the pgx connection config. |
-| [`ObservePool`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#ObservePool) | ObservePool measures the connections of the pool of database: how many are used and how many are idle. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Config) | Config says who the program is and where its telemetry goes. |
 | [`Telemetry`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Telemetry) | Telemetry holds the providers of one program. |
 | [`Start`](https://pkg.go.dev/github.com/evcorehq/ocppgateway/telemetry#Start) | Start sets up the logs, the traces and the metrics of the program. |

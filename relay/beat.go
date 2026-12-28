@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/evcorehq/ocppapi/gateway"
 	"go.opentelemetry.io/otel/trace"
 )
 
-// beat writes the node heartbeat until ctx ends: at once, then every
+// beat sends the node heartbeat until ctx ends: at once, then every
 // limits.beatEvery (ADR 0030 section 5). The first good beat closes
 // Ready. When no beat has succeeded for limits.beatLimit (20 seconds), the
 // relay closes every socket with 1011, before the core closes the node's
@@ -28,7 +29,7 @@ func (r *Relay) beat(ctx context.Context) {
 	}
 }
 
-// beatOnce writes one beat. last is the time of the last good beat.
+// beatOnce sends one beat. last is the time of the last good beat.
 func (r *Relay) beatOnce(ctx context.Context, last time.Time) error {
 	ctx, span := r.instruments.tracer.Start(ctx, spanBeat,
 		trace.WithNewRoot(),
@@ -36,7 +37,16 @@ func (r *Relay) beatOnce(ctx context.Context, last time.Time) error {
 	)
 	defer span.End()
 
-	err := r.queue.Beat(ctx, r.boot)
+	sendCtx, cancel := context.WithTimeout(ctx, beatTimeout)
+	defer cancel()
+
+	err := r.publishInput(sendCtx, gateway.NodeKey(r.gatewayID),
+		&gateway.CoreInput{Body: &gateway.CoreInput_NodeHeartbeat{
+			NodeHeartbeat: &gateway.NodeHeartbeat{
+				GatewayId: r.gatewayID, BootId: r.boot,
+			},
+		}},
+	)
 
 	switch {
 	case ctx.Err() != nil:
@@ -51,7 +61,7 @@ func (r *Relay) beatOnce(ctx context.Context, last time.Time) error {
 		}
 	}
 
-	return err //nolint:wrapcheck // Reported above; the caller only tests it.
+	return err
 }
 
 // nextBeat is the pause before the next beat: short after a failure, so

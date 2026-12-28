@@ -1,18 +1,19 @@
 // Command ocpp-gateway is the OCPP-J gateway program. It holds the WebSocket
-// connections of the charging stations and moves their text frames to the
-// core through the queue, unread (ADR 0030 of github.com/evcorehq/ocpp).
+// connections of the charging stations and moves their text frames to the core
+// through the queue, unread ([ADR 0030] of github.com/evcorehq/ocpp).
 //
-// It reads its settings from environment variables; package ocppgateway
-// lists them. The queue runs in PostgreSQL, on the database of
-// OCPP_DATABASE_URL. The core creates the queue tables with its migrations;
-// the gateway waits for them.
+// It reads its settings from environment variables; package ocppgateway lists
+// them. The queue runs on the server of OCPP_QUEUE_URL, Redis or Valkey. The
+// gateway uses no database.
 //
-// On start the gateway beats on the queue and opens the station listener
-// only after the first beat, so a station never connects to a node that
-// cannot reach the queue. On SIGINT or SIGTERM it stops taking stations,
-// closes every socket with 1001 Going Away, publishes Closed for each, and
-// exits within 10 seconds. With a telemetry collector that does not answer,
-// it takes up to 3 seconds more to send the last data.
+// On start the gateway beats on the queue and opens the station listener only
+// after the first beat, so a station never connects to a node that cannot reach
+// the queue. On SIGINT or SIGTERM it stops taking stations, closes every socket
+// with 1001 Going Away, publishes Closed for each, and exits within 10 seconds.
+// With a telemetry collector that does not answer, it takes up to 3 seconds
+// more to send the last data.
+//
+// [ADR 0030]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0030-gateway-link-recovery-and-contract.md
 package main
 
 import (
@@ -31,23 +32,15 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocppgateway"
-	"github.com/evcorehq/ocppgateway/queue"
-	"github.com/evcorehq/ocppgateway/queue/postgres"
 	"github.com/evcorehq/ocppgateway/relay"
 	"github.com/evcorehq/ocppgateway/telemetry"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/driver"
 )
 
 // resultBuffer holds the one result of a goroutine, so it never blocks
 // when nobody reads it.
 const resultBuffer = 1
-
-// maxDatabaseConns bounds the PostgreSQL connections of the gateway. Every
-// open socket has a publisher, and a burst of frames from many stations
-// would otherwise open a connection each. Beyond the bound, calls wait for
-// a free connection.
-const maxDatabaseConns = 16
 
 // defaultReadLimit keeps the frame size limit of ocppws, 1 MiB.
 const defaultReadLimit = 0
@@ -61,18 +54,10 @@ const unknownVersion = "unknown"
 // logError is the log attribute of an error.
 const logError = "error"
 
-// errQueueNotSupported is returned for an OCPP_QUEUE_URL. Only the
-// PostgreSQL queue exists so far.
-var errQueueNotSupported = errors.New(
-	"is not supported yet; leave it empty to run the queue in PostgreSQL",
-)
-
-// queueOpener opens the gateway end of the queue. closeEnd releases what
-// the end holds. Tests pass an in-memory queue.
+// queueOpener opens the queue at address. Tests pass an in-memory queue.
 type queueOpener func(
-	settings ocppgateway.Settings,
-	record *telemetry.Telemetry,
-) (end queue.Gateway, closeEnd func() error, err error)
+	ctx context.Context, address string,
+) (ocppqueue.Queue, error)
 
 // Exit codes of the program.
 const (
@@ -97,7 +82,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(
 		context.Background(), os.Interrupt, syscall.SIGTERM,
 	)
-	code := run(ctx, os.Getenv, os.Stderr, nil, openPostgres)
+	code := run(ctx, os.Getenv, os.Stderr, nil, driver.Open)
 
 	stop()
 	os.Exit(code)
@@ -159,15 +144,7 @@ func relayStations(
 ) int {
 	logger := record.Logger()
 
-	if settings.QueueURL != nil {
-		logger.Error("settings", logError, fmt.Errorf("%s: scheme %s %w",
-			ocppgateway.EnvQueueURL, settings.QueueURL.Scheme,
-			errQueueNotSupported))
-
-		return exitSettings
-	}
-
-	end, closeEnd, err := open(settings, record)
+	queue, err := open(ctx, settings.QueueURL.String())
 	if err != nil {
 		logger.Error("open the queue", logError, err)
 
@@ -175,13 +152,13 @@ func relayStations(
 	}
 
 	defer func() {
-		closeErr := closeEnd()
+		closeErr := queue.Close()
 		if closeErr != nil {
 			logger.Warn("close the queue", logError, closeErr)
 		}
 	}()
 
-	err = serve(ctx, settings, record, ready, end)
+	err = serve(ctx, settings, record, ready, queue)
 	if err != nil {
 		logger.Error("gateway stopped", logError, err)
 
@@ -203,42 +180,6 @@ func version() string {
 	return info.Main.Version
 }
 
-// openPostgres opens the gateway end of the PostgreSQL queue on the
-// database of settings, with the pgx driver. record gets every query.
-//
-//nolint:ireturn // The queue port is an interface.
-func openPostgres(
-	settings ocppgateway.Settings,
-	record *telemetry.Telemetry,
-) (queue.Gateway, func() error, error) {
-	config, err := pgx.ParseConfig(settings.DatabaseURL.String())
-	if err != nil {
-		return nil, nil, fmt.Errorf("database URL: %w", err)
-	}
-
-	config.Tracer, err = telemetry.NewQueryTracer(
-		record.TracerProvider(), record.MeterProvider(),
-	)
-	if err != nil {
-		return nil, nil, fmt.Errorf("trace the queries: %w", err)
-	}
-
-	database := stdlib.OpenDB(*config)
-	database.SetMaxOpenConns(maxDatabaseConns)
-
-	err = telemetry.ObservePool(record.MeterProvider(), database)
-	if err != nil {
-		return nil, nil, errors.Join(err, database.Close())
-	}
-
-	end, err := postgres.NewGateway(database, settings.GatewayID)
-	if err != nil {
-		return nil, nil, errors.Join(err, database.Close())
-	}
-
-	return end, database.Close, nil
-}
-
 // stationServer is the part of *http.Server that the gateway uses. Tests
 // replace it to reach the error paths of a real server.
 type stationServer interface {
@@ -258,7 +199,7 @@ func serve(
 	settings ocppgateway.Settings,
 	record *telemetry.Telemetry,
 	ready chan<- net.Addr,
-	end queue.Gateway,
+	queue ocppqueue.Queue,
 ) error {
 	logger := record.Logger()
 
@@ -267,7 +208,7 @@ func serve(
 		return fmt.Errorf("station TLS: %w", err)
 	}
 
-	stations := relay.New(end, settings.GatewayID, relay.Options{
+	stations := relay.New(queue, settings.GatewayID, relay.Options{
 		Logger:         logger,
 		TracerProvider: record.TracerProvider(),
 		MeterProvider:  record.MeterProvider(),
@@ -315,7 +256,7 @@ func runRelay(ctx context.Context, stations *relay.Relay) func() {
 	go func() {
 		defer close(relayDone)
 
-		// Run reports its problems through OnError and returns nil.
+		// Run reports its problems through the logger and returns nil.
 		_ = stations.Run(runCtx)
 	}()
 

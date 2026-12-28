@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/evcorehq/ocppgateway/internal/hostname"
 	"github.com/evcorehq/ocppsecurity"
@@ -16,7 +17,6 @@ import (
 
 // Environment variable names of the gateway settings.
 const (
-	EnvDatabaseURL          = "OCPP_DATABASE_URL"
 	EnvGatewayID            = "OCPP_GATEWAY_ID"
 	EnvQueueURL             = "OCPP_QUEUE_URL"
 	EnvStationListenAddress = "OCPP_STATION_LISTEN_ADDRESS"
@@ -42,12 +42,9 @@ const certificateFailed = "load gateway certificate: %w"
 // Settings are the gateway settings. Each one changes infrastructure, never
 // protocol behaviour.
 type Settings struct {
-	// DatabaseURL is the PostgreSQL 19 (or later) connection URL. It also
-	// carries the queue when QueueURL is nil.
-	DatabaseURL *url.URL
-
-	// QueueURL selects NATS JetStream (scheme nats) or Kafka (scheme kafka)
-	// for the queue. Nil means the queue runs in PostgreSQL.
+	// QueueURL is the address of the queue server that carries the messages
+	// to and from the core: Redis or Valkey, with the scheme redis, rediss
+	// for TLS, or unix for a Unix socket. The core must use the same server.
 	QueueURL *url.URL
 
 	// TelemetryEndpoint is the URL of the telemetry collector. Nil means no
@@ -109,12 +106,8 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 	load := &loader{getenv: getenv, hostname: os.Hostname, errs: nil}
 
 	settings := Settings{
-		DatabaseURL: load.url(
-			EnvDatabaseURL,
-			"postgres",
-			"postgresql",
-		),
-		QueueURL:             load.url(EnvQueueURL, "nats", "kafka"),
+		QueueURL: load.url(EnvQueueURL, "redis", "rediss",
+			"unix"),
 		TelemetryEndpoint:    load.url(EnvTelemetryEndpoint, "http", "https"),
 		GatewayID:            load.gatewayID(),
 		StationListenAddress: load.value(EnvStationListenAddress),
@@ -126,8 +119,8 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 		LogLevel:             load.logLevel(),
 	}
 
-	if load.value(EnvDatabaseURL) == "" {
-		load.failf(EnvDatabaseURL, "is required")
+	if load.value(EnvQueueURL) == "" {
+		load.failf(EnvQueueURL, "is required")
 	}
 
 	if settings.StationListenAddress == "" {
@@ -181,9 +174,15 @@ func (l *loader) url(name string, schemes ...string) *url.URL {
 }
 
 // gatewayID returns the gateway id setting, or the host name when it is
-// empty.
+// empty. The queue carries the id as Protocol Buffers text, so it is UTF-8.
 func (l *loader) gatewayID() string {
 	gatewayID := l.value(EnvGatewayID)
+	if !utf8.ValidString(gatewayID) {
+		l.failf(EnvGatewayID, "%q is not valid UTF-8", gatewayID)
+
+		return ""
+	}
+
 	if gatewayID != "" {
 		return gatewayID
 	}

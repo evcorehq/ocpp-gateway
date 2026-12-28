@@ -12,13 +12,12 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocppapi/gateway"
-	"github.com/evcorehq/ocppgateway/queue"
 	"github.com/evcorehq/ocppgateway/traceparent"
+	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppws"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // DefaultConnectTimeout is how long the relay holds an upgrade for the
@@ -70,14 +69,14 @@ const drainParallel = 32
 var ErrStationMismatch = errors.New("relay: station id does not match")
 
 // ErrEmptyMessage is logged on [Options.Logger] when the core sends
-// a message with no ConnectResult, Send or Close in it. The relay drops it.
+// a message with no body that the relay knows. The relay drops it.
 var ErrEmptyMessage = errors.New("relay: message from the core is empty")
 
 // Options change how a [Relay] works. The zero value is ready to use.
 type Options struct {
 	// Logger, when not nil, gets a line for each station that connects, is
 	// refused or closes, and for each problem that the relay cannot return
-	// to a caller: a failed Receive, Publish or Beat, a message from the
+	// to a caller: a failed Receive or Publish, a message from the
 	// core that does not decode. The attribute "error" holds the error. No
 	// line holds a frame or an Authorization header.
 	Logger *slog.Logger
@@ -114,7 +113,7 @@ type Options struct {
 // [Relay.Ready] before the listener takes stations, and call [Relay.Drain]
 // to stop. A Relay is safe for concurrent use.
 type Relay struct {
-	queue       queue.Gateway
+	queue       ocppqueue.Queue
 	ws          *ocppws.Handler
 	conns       map[string]*connection
 	stopped     chan struct{}
@@ -145,11 +144,11 @@ type slot struct {
 	conn *connection
 }
 
-// New returns a relay for the gateway node gatewayID on its end of the
-// queue. The node gets a new boot id, a UUID version 7 (ADR 0030 section
-// 5).
+// New returns a relay for the gateway node gatewayID on queue. The node gets a
+// new boot id, a UUID version 7 (ADR 0030 section 5), and reads the destination
+// of that boot id. The caller closes queue after [Relay.Run] has returned.
 func New(
-	end queue.Gateway,
+	queue ocppqueue.Queue,
 	gatewayID string,
 	options Options,
 ) *Relay {
@@ -158,7 +157,7 @@ func New(
 	}
 
 	relay := &Relay{
-		queue:       end,
+		queue:       queue,
 		ws:          nil,
 		conns:       make(map[string]*connection),
 		stopped:     make(chan struct{}),
@@ -225,15 +224,17 @@ func (r *Relay) Ready() <-chan struct{} {
 }
 
 // Run beats for the node and applies the messages of the core until ctx
-// ends: ConnectResult, Send and Close. A failed Receive or Beat is
-// logged on [Options.Logger] and tried again, so a queue that
+// ends: ConnectResult, FrameHandled, Send and Close. A failed Receive or beat
+// is logged on [Options.Logger] and tried again, so a queue that
 // comes back is used again. Run returns nil when ctx ends.
 func (r *Relay) Run(ctx context.Context) error {
 	var beats sync.WaitGroup
 
 	beats.Go(func() { r.beat(ctx) })
 
-	for r.receive(ctx) {
+	own := gateway.NodeDestination(r.gatewayID, r.boot)
+
+	for r.receive(ctx, own) {
 	}
 
 	beats.Wait()
@@ -256,10 +257,10 @@ func (r *Relay) Drain(ctx context.Context) error {
 	}
 }
 
-// receive applies the next message of the core. It reports false when ctx
-// has ended.
-func (r *Relay) receive(ctx context.Context) bool {
-	delivery, err := r.queue.Receive(ctx)
+// receive applies the next message of the core on destination. It reports
+// false when ctx has ended.
+func (r *Relay) receive(ctx context.Context, destination string) bool {
+	delivery, err := r.queue.Receive(ctx, destination)
 
 	switch {
 	case ctx.Err() != nil:
@@ -269,10 +270,10 @@ func (r *Relay) receive(ctx context.Context) bool {
 
 		return sleep(ctx, r.limits.retry)
 	default:
-		r.route(ctx, delivery.Message(), delivery.Seq())
+		r.route(ctx, delivery)
 
 		// The message is in the connection's hands now. When Ack fails,
-		// the queue delivers it again and the sequence check drops it.
+		// the queue delivers it again and the check of its id drops it.
 		err = delivery.Ack(ctx)
 		if err != nil {
 			r.report(ctx, fmt.Errorf("relay: ack: %w", err))
@@ -411,7 +412,7 @@ func (r *Relay) serve(ctx context.Context, socket *ocppws.Conn) {
 	done := make(chan struct{})
 
 	helpers.Go(func() { conn.write(ctx, done, r.instruments) })
-	helpers.Go(func() { r.watch(ctx, conn, done) })
+	helpers.Go(func() { r.watch(conn, done) })
 
 	err := r.read(ctx, conn)
 
@@ -435,12 +436,8 @@ func (r *Relay) read(ctx context.Context, conn *connection) error {
 			return fmt.Errorf("relay: read: %w", err)
 		}
 
-		// The receive time is the time of the frame for the core, also
-		// when it waited in the queue (ocppapi Frame.received_at).
 		msg := conn.envelope()
-		msg.Body = &gateway.GatewayMessage_Frame{
-			Frame: &gateway.Frame{Data: data, ReceivedAt: timestamppb.Now()},
-		}
+		msg.Body = &gateway.GatewayMessage_Frame{Frame: conn.frame(data)}
 
 		r.instruments.frame(ctx, fromStation, len(data))
 
@@ -484,22 +481,16 @@ func (r *Relay) holdClosed(
 	return ctx
 }
 
-// encode turns msg into a queue message of conn's station.
-func encode(conn *connection, msg *gateway.GatewayMessage) queue.Message {
-	// A GatewayMessage of the generated code always encodes.
-	body, _ := proto.Marshal(msg)
-
-	return queue.Message{StationID: conn.name(), Node: "", Body: body}
-}
-
 // route hands one message of the core to its connection.
-func (r *Relay) route(ctx context.Context, msg queue.Message, seq int64) {
+func (r *Relay) route(ctx context.Context, delivery ocppqueue.Delivery) {
 	var core gateway.CoreMessage
+
+	msg := delivery.Message()
 
 	err := proto.Unmarshal(msg.Body, &core)
 	if err != nil {
 		r.report(ctx, fmt.Errorf(
-			"relay: decode message for station %q: %w", msg.StationID, err,
+			"relay: decode message for %q: %w", msg.Key, err,
 		))
 
 		return
@@ -508,24 +499,26 @@ func (r *Relay) route(ctx context.Context, msg queue.Message, seq int64) {
 	ctx = traceparent.NewContext(ctx, core.GetTraceparent())
 
 	conn := r.lookup(core.GetConnectionId())
-	if conn == nil || !conn.fresh(seq) {
+	if conn == nil || !conn.fresh(delivery.ID()) {
 		// The socket is already closed, or the message came twice.
 		return
 	}
 
-	name := queue.StationID(core.GetOperatorSlug(), core.GetStationId())
+	key := gateway.StationKey(core.GetOperatorSlug(), core.GetStationId())
 
 	switch {
-	case queue.StationKey(name) != queue.StationKey(conn.name()):
+	case key != conn.key():
 		r.report(ctx, fmt.Errorf(
 			"%w: connection %s is station %q, message names %q",
 			ErrStationMismatch,
 			conn.id,
-			conn.name(),
-			name,
+			conn.key(),
+			key,
 		))
 	case core.GetConnectResult() != nil:
 		conn.answer(core.GetConnectResult())
+	case core.GetFrameHandled() != nil:
+		conn.handled(core.GetFrameHandled().GetNumber())
 	case core.GetSend() == nil && core.GetClose() == nil:
 		r.report(ctx,
 			fmt.Errorf("%w: connection %s", ErrEmptyMessage, conn.id))
