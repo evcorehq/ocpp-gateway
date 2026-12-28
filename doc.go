@@ -9,19 +9,17 @@
 //
 // The two programs always run apart and talk through a queue, keyed by the
 // operator and the identity of the station. Every message on the queue is one
-// message of the gateway contract: Connect, ConnectResult, Frame, Send, Closed
-// and Close. Package queue is that port, shared by the gateway and the core;
-// queue/memory and queue/postgres are its in-memory and PostgreSQL backends.
-// PostgreSQL carries the queue by default; NATS JetStream or Kafka take over
-// when [Settings.QueueURL] is set.
+// message of the gateway contract: Connect, ConnectResult, Frame, FrameHandled,
+// Send, Closed, Close and the heartbeat of the node. The queue is the port of
+// github.com/evcorehq/ocppqueue, and [Settings.QueueURL] selects its driver.
+// The gateway uses no database.
 //
 // # Settings
 //
 // [LoadSettings] reads the gateway settings from environment variables. Every
 // setting changes infrastructure only, never protocol behaviour:
 //
-//	OCPP_DATABASE_URL            PostgreSQL 19 or later. Required.
-//	OCPP_QUEUE_URL               NATS JetStream or Kafka. Empty: PostgreSQL.
+//	OCPP_QUEUE_URL               Redis or Valkey server. Required.
 //	OCPP_GATEWAY_ID              Node name on the queue. Default: host name.
 //	OCPP_STATION_LISTEN_ADDRESS  Where stations connect. Default ":9000".
 //	OCPP_TLS_CERT_FILE           PEM certificate chains. Turns on wss.
@@ -43,7 +41,6 @@
 //
 // # Status
 //
-// The program cmd/ocpp-gateway joins package relay to the PostgreSQL queue
-// (package queue/postgres). NATS JetStream and Kafka, named by
-// OCPP_QUEUE_URL, come later; until then the program refuses that setting.
+// The program cmd/ocpp-gateway joins package relay to the queue. Redis and
+// Valkey are the first queue servers; other ones come as drivers of ocppqueue.
 package ocppgateway

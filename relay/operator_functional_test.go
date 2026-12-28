@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/coder/websocket"
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocppapi/gateway"
 )
 
@@ -28,12 +27,12 @@ func TestOperator_FromTheHostName(t *testing.T) {
 		"energia-sur.example.com":      operatorA,
 		"energia-sur.example.com:9000": operatorA,
 		"Energia-Sur.EXAMPLE.com.":     operatorA,
-		"default.example.com":          queue.DefaultOperator,
-		"example.com":                  queue.DefaultOperator,
-		"energia-sur.example.org":      queue.DefaultOperator,
-		"notexample.com":               queue.DefaultOperator,
-		"192.0.2.1:9000":               queue.DefaultOperator,
-		"[2001:db8::1]:9000":           queue.DefaultOperator,
+		"default.example.com":          gateway.DefaultOperator,
+		"example.com":                  gateway.DefaultOperator,
+		"energia-sur.example.org":      gateway.DefaultOperator,
+		"notexample.com":               gateway.DefaultOperator,
+		"192.0.2.1:9000":               gateway.DefaultOperator,
+		"[2001:db8::1]:9000":           gateway.DefaultOperator,
 	} {
 		dialed := link.dialHost(host, stationPath, nil, ocpp16)
 		connect := link.fromGateway(t)

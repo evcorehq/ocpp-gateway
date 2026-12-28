@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp-gateway/relay"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/memory"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -44,6 +44,10 @@ const (
 	shortBeat   = 300 * time.Millisecond
 	manyFrames  = 1000
 	threeFrames = 3
+	// manyHandled frames, one each pingGap, pass both the age limit and the
+	// count limit of TestRecovery_handledFramesDoNotCount.
+	manyHandled = 10
+	firstNumber = 1
 	// A pause shorter than every short limit, so nothing closes in it.
 	coreAway = 100 * time.Millisecond
 	// restartGap is longer than the millisecond of a UUID version 7, so
@@ -80,31 +84,36 @@ const (
 
 var errQueueDown = errors.New("queue down")
 
-// flakyEnd is the gateway end of a memory broker that the test can take
-// down, like a lost database connection. While down, every call fails.
-// failAcks makes the next Acks fail, so the broker delivers again.
-type flakyEnd struct {
-	*memory.Gateway
+// flakyQueue is a memory queue that the test can take down, like a lost
+// server. While down, every call fails. failAcks makes the next Acks fail, so
+// the broker delivers again.
+type flakyQueue struct {
+	*memory.Queue
 
 	down     atomic.Bool
 	failAcks atomic.Int32
 }
 
-func (e *flakyEnd) Publish(ctx context.Context, msg queue.Message) error {
+func (e *flakyQueue) Publish(
+	ctx context.Context, destination string, msg ocppqueue.Message,
+) error {
 	if e.down.Load() {
 		return errQueueDown
 	}
 
-	return e.Gateway.Publish(ctx, msg) //nolint:wrapcheck // Test double.
+	//nolint:wrapcheck // Test double.
+	return e.Queue.Publish(ctx, destination, msg)
 }
 
-//nolint:ireturn // The port hands out a queue.Delivery.
-func (e *flakyEnd) Receive(ctx context.Context) (queue.Delivery, error) {
+//nolint:ireturn // The port hands out an ocppqueue.Delivery.
+func (e *flakyQueue) Receive(
+	ctx context.Context, destination string,
+) (ocppqueue.Delivery, error) {
 	if e.down.Load() {
 		return nil, errQueueDown
 	}
 
-	delivery, err := e.Gateway.Receive(ctx)
+	delivery, err := e.Queue.Receive(ctx, destination)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // Test double.
 	}
@@ -112,31 +121,12 @@ func (e *flakyEnd) Receive(ctx context.Context) (queue.Delivery, error) {
 	return &flakyDelivery{Delivery: delivery, end: e}, nil
 }
 
-func (e *flakyEnd) Beat(ctx context.Context, boot string) error {
-	if e.down.Load() {
-		return errQueueDown
-	}
-
-	return e.Gateway.Beat(ctx, boot) //nolint:wrapcheck // Test double.
-}
-
-func (e *flakyEnd) Backlog(
-	ctx context.Context,
-	station string,
-) (queue.Backlog, error) {
-	if e.down.Load() {
-		return queue.Backlog{}, errQueueDown
-	}
-
-	return e.Gateway.Backlog(ctx, station) //nolint:wrapcheck // Test double.
-}
-
 // flakyDelivery fails Ack while its end says so, and gives the message
 // back, as a backend does when Ack fails.
 type flakyDelivery struct {
-	queue.Delivery
+	ocppqueue.Delivery
 
-	end *flakyEnd
+	end *flakyQueue
 }
 
 func (d *flakyDelivery) Ack(ctx context.Context) error {
@@ -150,11 +140,13 @@ func (d *flakyDelivery) Ack(ctx context.Context) error {
 }
 
 // harness is one relay behind a test HTTP server, on a memory broker. The
-// test plays the core at the core end of the broker.
+// test plays the core on core, another queue of the broker. boot is the boot id
+// of the last message of the relay.
 type harness struct {
 	broker *memory.Broker
-	core   *memory.Core
-	end    *flakyEnd
+	core   *memory.Queue
+	end    *flakyQueue
+	boot   string
 	relay  *relay.Relay
 	server *httptest.Server
 	errs   chan error
@@ -179,13 +171,8 @@ func startRelay(
 ) *harness {
 	t.Helper()
 
-	gatewayEnd, err := broker.Gateway(gatewayID)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	end := &flakyEnd{
-		Gateway:  gatewayEnd,
+	end := &flakyQueue{
+		Queue:    broker.Open(),
 		down:     atomic.Bool{},
 		failAcks: atomic.Int32{},
 	}
@@ -222,8 +209,9 @@ func startRelay(
 
 	return &harness{
 		broker: broker,
-		core:   broker.Core(),
+		core:   broker.Open(),
 		end:    end,
+		boot:   "",
 		relay:  gatewayRelay,
 		server: server,
 		errs:   errs,
@@ -259,22 +247,19 @@ func stopper(
 	}
 }
 
-// fromGateway returns the next message the relay published, as the core
-// receives it, and acknowledges it.
+// fromGateway returns the next message about a station that the relay
+// published, and ends it as the core does: a Frame gets its FrameHandled before
+// the Ack.
 func (link *harness) fromGateway(t *testing.T) *gateway.GatewayMessage {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
-	defer cancel()
+	delivery, msg := link.receive(t)
 
-	delivery, err := link.core.Receive(ctx)
-	if err != nil {
-		t.Fatalf("no message from the gateway: %v", err)
+	if number := msg.GetFrame().GetNumber(); number > noFails {
+		link.toGateway(t, frameHandled(msg, number))
 	}
 
-	msg := decode(t, delivery.Message())
-
-	err = delivery.Ack(ctx)
+	err := delivery.Ack(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,27 +267,70 @@ func (link *harness) fromGateway(t *testing.T) *gateway.GatewayMessage {
 	return msg
 }
 
-// decode checks the queue message of the gateway and decodes its body.
-func decode(t *testing.T, msg queue.Message) *gateway.GatewayMessage {
+// receive takes the next message about a station. It applies every heartbeat
+// before it.
+//
+//nolint:ireturn // The port hands out an ocppqueue.Delivery.
+func (link *harness) receive(
+	t *testing.T,
+) (ocppqueue.Delivery, *gateway.GatewayMessage) {
 	t.Helper()
 
-	var decoded gateway.GatewayMessage
+	for {
+		delivery, input := link.next(t)
 
-	err := proto.Unmarshal(msg.Body, &decoded)
+		if input.GetNodeHeartbeat() == nil {
+			return delivery, input.GetGatewayMessage()
+		}
+
+		err := delivery.Ack(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// next takes the next message for the core and checks its key.
+//
+//nolint:ireturn // The port hands out an ocppqueue.Delivery.
+func (link *harness) next(
+	t *testing.T,
+) (ocppqueue.Delivery, *gateway.CoreInput) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
+	defer cancel()
+
+	delivery, err := link.core.Receive(ctx, gateway.CoreDestination)
+	if err != nil {
+		t.Fatalf("no message from the gateway: %v", err)
+	}
+
+	var input gateway.CoreInput
+
+	err = proto.Unmarshal(delivery.Message().Body, &input)
 	if err != nil {
 		t.Fatalf("decode published message: %v", err)
 	}
 
-	name := queue.StationID(decoded.GetOperatorSlug(), decoded.GetStationId())
-	if msg.StationID != name || msg.Node != gatewayID {
-		t.Fatalf("queue key %q node %q, message station %q",
-			msg.StationID, msg.Node, decoded.GetStationId())
+	msg := input.GetGatewayMessage()
+	want, boot := gateway.StationKey(msg.GetOperatorSlug(), msg.GetStationId()),
+		msg.GetBootId()
+
+	if beat := input.GetNodeHeartbeat(); beat != nil {
+		want, boot = gateway.NodeKey(beat.GetGatewayId()), beat.GetBootId()
 	}
 
-	return &decoded
+	if got := delivery.Message().Key; got != want || boot == "" {
+		t.Fatalf("key %q and boot id %q, want key %q", got, boot, want)
+	}
+
+	link.boot = boot
+
+	return delivery, &input
 }
 
-// toGateway publishes msg as the core, to the relay's node.
+// toGateway publishes msg as the core, to the node that sent the last message.
 func (link *harness) toGateway(t *testing.T, msg *gateway.CoreMessage) {
 	t.Helper()
 
@@ -311,13 +339,21 @@ func (link *harness) toGateway(t *testing.T, msg *gateway.CoreMessage) {
 		t.Fatal(err)
 	}
 
-	err = link.core.Publish(t.Context(), queue.Message{
-		StationID: queue.StationID(
+	link.publish(t, ocppqueue.Message{
+		Key: gateway.StationKey(
 			msg.GetOperatorSlug(), msg.GetStationId(),
 		),
-		Node: gatewayID,
 		Body: body,
 	})
+}
+
+// publish puts msg on the destination of the node.
+func (link *harness) publish(t *testing.T, msg ocppqueue.Message) {
+	t.Helper()
+
+	err := link.core.Publish(
+		t.Context(), gateway.NodeDestination(gatewayID, link.boot), msg,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,6 +435,23 @@ func send(connect *gateway.GatewayMessage, data string) *gateway.CoreMessage {
 		Traceparent:  "",
 		Body: &gateway.CoreMessage_Send{
 			Send: &gateway.Send{Data: []byte(data)},
+		},
+	}
+}
+
+// frameHandled says that the core is done with frame number of the connection
+// of msg.
+func frameHandled(
+	msg *gateway.GatewayMessage, number uint64,
+) *gateway.CoreMessage {
+	return &gateway.CoreMessage{
+		OperatorSlug: msg.GetOperatorSlug(),
+		StationId:    msg.GetStationId(),
+		ConnectionId: msg.GetConnectionId(),
+		GatewayId:    gatewayID,
+		Traceparent:  "",
+		Body: &gateway.CoreMessage_FrameHandled{
+			FrameHandled: &gateway.FrameHandled{Number: number},
 		},
 	}
 }
@@ -753,8 +806,7 @@ func TestRecovery_connectWhileCoreAwayRefuses(t *testing.T) {
 // reaches the station on the same socket.
 //
 // This is the gateway half of M1 done-when 2, at the functional level.
-// relay_integration_test.go runs the same case under the same name on the
-// PostgreSQL queue, where the core's database session ends as in a crash.
+// relay_integration_test.go runs the same case on a Redis server.
 // The conformance rig (evcorehq/ocpp-conformance) runs it with the real
 // core, by restarting the core service under a connected station.
 func TestRecovery_coreRestartKeepsSocket(t *testing.T) {
@@ -783,7 +835,7 @@ func TestRecovery_coreRestartKeepsSocket(t *testing.T) {
 	}
 
 	// The new core takes both frames in order and answers.
-	link.core = link.broker.Core()
+	link.core = link.broker.Open()
 	wantFrame(t, link.fromGateway(t), connect, bootNotificationCall)
 	wantFrame(t, link.fromGateway(t), connect, heartbeatCall)
 	link.toGateway(t, send(connect, bootNotificationCallResult))
@@ -798,20 +850,14 @@ func TestRecovery_coreRestartKeepsSocket(t *testing.T) {
 	}
 }
 
-// coreDiesBeforeAck takes the next message as the core and gives it back
-// unacknowledged, as a core that stops does.
+// coreDiesBeforeAck takes the next message as the core and stops before the
+// Ack, so the queue gives the message back.
 func (link *harness) coreDiesBeforeAck(t *testing.T) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
-	defer cancel()
+	link.receive(t)
 
-	delivery, err := link.core.Receive(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = delivery.Release(ctx)
+	err := link.core.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -964,16 +1010,16 @@ func TestRecovery_beatLossClosesSockets(t *testing.T) {
 
 // A gateway that restarts loses its sockets. The new process beats with
 // a new boot id that sorts after every connection id of the old one, so
-// the core can drop those sessions, and the queue drops what the core left
-// for the old boot (ADR 0030 sections 3 and 5). The core side of this case
-// is tested in evcorehq/ocpp.
+// the core can drop those sessions, and it reads another destination, so it
+// never gets what the core left for the old boot (ADR 0030 sections 3
+// and 5). The core side of this case is tested in evcorehq/ocpp.
 func TestRecovery_gatewayRestartDropsSessions(t *testing.T) {
 	t.Parallel()
 
 	broker := memory.NewBroker()
 	first := startRelay(t, broker, nil)
 	_, connect := first.open(t)
-	oldBoot := bootOf(t, first.core)
+	oldBoot := first.boot
 
 	// The process dies: no drain, no Closed. A new process starts later.
 	first.stop()
@@ -983,7 +1029,7 @@ func TestRecovery_gatewayRestartDropsSessions(t *testing.T) {
 	first.toGateway(t, send(connect, coreFrame))
 
 	second := startRelay(t, broker, nil)
-	newBoot := bootOf(t, second.core)
+	newBoot := second.bootOfBeat(t)
 
 	if newBoot == oldBoot {
 		t.Fatalf("boot id %q did not change", newBoot)
@@ -997,34 +1043,60 @@ func TestRecovery_gatewayRestartDropsSessions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), coreAway)
 	defer cancel()
 
-	delivery, err := second.end.Gateway.Receive(ctx)
+	delivery, err := second.end.Queue.Receive(
+		ctx, gateway.NodeDestination(gatewayID, newBoot),
+	)
 	if err == nil {
 		t.Errorf("new boot got %v, want nothing", delivery.Message())
 	}
 }
 
-// bootOf returns the boot id of gatewayID as the core sees it.
-func bootOf(t *testing.T, core *memory.Core) string {
+// bootOfBeat returns the boot id of the next heartbeat.
+func (link *harness) bootOfBeat(t *testing.T) string {
 	t.Helper()
 
-	nodes, err := core.Nodes(t.Context())
+	delivery, input := link.next(t)
+	if input.GetNodeHeartbeat().GetGatewayId() != gatewayID {
+		t.Fatalf("message = %v, want the heartbeat of %q", input, gatewayID)
+	}
+
+	err := delivery.Ack(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, node := range nodes {
-		if node.ID == gatewayID {
-			return node.Boot
+	return link.boot
+}
+
+// A station whose frames the core handles stays connected, however many it
+// sends and however long it stays: only the frames without FrameHandled count
+// for the limits (ADR 0030 section 2).
+func TestRecovery_handledFramesDoNotCount(t *testing.T) {
+	t.Parallel()
+
+	link := newHarness(t, func(r *relay.Relay) {
+		relay.Shorten(r, shortAge, longAge, threeFrames)
+	})
+	conn, connect := link.open(t)
+
+	for number := range uint64(manyHandled) {
+		writeText(t, conn, stationFrame)
+
+		msg := link.fromGateway(t)
+		wantFrame(t, msg, connect, stationFrame)
+
+		if got := msg.GetFrame().GetNumber(); got != number+firstNumber {
+			t.Fatalf("frame number = %d, want %d", got, number+firstNumber)
 		}
+
+		time.Sleep(pingGap)
 	}
 
-	t.Fatalf("node %q never beat", gatewayID)
-
-	return ""
+	wantOpen(t, conn)
 }
 
 // A Send that the queue delivers twice reaches the station once: the
-// relay checks its sequence (ADR 0030 section 7).
+// relay checks its id (ADR 0030 section 7).
 func TestRepeatedSendIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 
@@ -1131,16 +1203,12 @@ func TestBadMessagesOfTheCoreAreReported(t *testing.T) {
 	link := newHarness(t, nil)
 	_, connect := link.open(t)
 
-	err := link.core.Publish(t.Context(), queue.Message{
-		StationID: queue.StationID(connect.GetOperatorSlug(), stationID),
-		Node:      gatewayID,
-		Body:      []byte{notProtobuf},
+	link.publish(t, ocppqueue.Message{
+		Key:  gateway.StationKey(connect.GetOperatorSlug(), stationID),
+		Body: []byte{notProtobuf},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
-	err = <-link.errs
+	err := <-link.errs
 	if err == nil || !strings.Contains(err.Error(), "decode") {
 		t.Errorf("error = %v, want a decode error", err)
 	}

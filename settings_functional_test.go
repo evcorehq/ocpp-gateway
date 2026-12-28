@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	testDir         = "testdata"
-	testDatabaseURL = "postgres://localhost:5432/ocpp"
-	testCertFile    = "testdata/cert.pem"
-	testKeyFile     = "testdata/key.pem"
+	testDir      = "testdata"
+	testQueueURL = "redis://localhost:6379/0"
+	testCertFile = "testdata/cert.pem"
+	testKeyFile  = "testdata/key.pem"
 )
 
 // keyPairs is how many certificates testCertFile holds.
@@ -30,7 +30,7 @@ const keyPairs = 2
 const certificateFailed = "load gateway certificate"
 
 // badEscapeURL has a bad percent escape in its user information.
-const badEscapeURL = "postgres://u:%zzsecret@localhost" //nolint:gosec // Fake.
+const badEscapeURL = "redis://u:%zzsecret@localhost" //nolint:gosec // Fake.
 
 // invalidCase is one set of environment values that LoadSettings refuses.
 type invalidCase struct {
@@ -57,7 +57,6 @@ func mustParse(t *testing.T, raw string) *url.URL {
 // tlsSettings returns settings with only the TLS files set.
 func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
 	return ocppgateway.Settings{
-		DatabaseURL:          nil,
 		QueueURL:             nil,
 		TelemetryEndpoint:    nil,
 		GatewayID:            "",
@@ -75,7 +74,7 @@ func TestLoadSettings_Defaults(t *testing.T) {
 	t.Parallel()
 
 	got, err := ocppgateway.LoadSettings(env(map[string]string{
-		ocppgateway.EnvDatabaseURL: testDatabaseURL,
+		ocppgateway.EnvQueueURL: testQueueURL,
 	}))
 	if err != nil {
 		t.Fatalf("LoadSettings: %v", err)
@@ -87,7 +86,7 @@ func TestLoadSettings_Defaults(t *testing.T) {
 	}
 
 	want := tlsSettings("", "", "")
-	want.DatabaseURL = mustParse(t, testDatabaseURL)
+	want.QueueURL = mustParse(t, testQueueURL)
 	want.GatewayID = host
 	want.StationListenAddress = ":9000"
 
@@ -104,8 +103,7 @@ func TestLoadSettings_AllSet(t *testing.T) {
 	t.Parallel()
 
 	got, err := ocppgateway.LoadSettings(env(map[string]string{
-		ocppgateway.EnvDatabaseURL:          " postgresql://localhost/ocpp ",
-		ocppgateway.EnvQueueURL:             "nats://localhost:4222",
+		ocppgateway.EnvQueueURL:             " rediss://localhost:6379 ",
 		ocppgateway.EnvTelemetryEndpoint:    "https://otel.example.com:4318",
 		ocppgateway.EnvGatewayID:            " gateway-1 ",
 		ocppgateway.EnvStationListenAddress: ":9443",
@@ -121,8 +119,7 @@ func TestLoadSettings_AllSet(t *testing.T) {
 	}
 
 	want := ocppgateway.Settings{
-		DatabaseURL:          mustParse(t, "postgresql://localhost/ocpp"),
-		QueueURL:             mustParse(t, "nats://localhost:4222"),
+		QueueURL:             mustParse(t, "rediss://localhost:6379"),
 		TelemetryEndpoint:    mustParse(t, "https://otel.example.com:4318"),
 		GatewayID:            "gateway-1",
 		StationListenAddress: ":9443",
@@ -148,41 +145,31 @@ func TestLoadSettings_InvalidURL(t *testing.T) {
 
 	checkInvalid(t, []invalidCase{
 		{
-			name:   "database URL missing",
+			name:   "queue URL missing",
 			values: map[string]string{},
-			want:   []string{"OCPP_DATABASE_URL: is required"},
+			want:   []string{"OCPP_QUEUE_URL: is required"},
 		},
 		{
-			name: "database URL scheme",
+			name: "queue URL scheme",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: "mysql://localhost/ocpp",
+				ocppgateway.EnvQueueURL: "postgres://localhost/ocpp",
 			},
 			want: []string{
-				`OCPP_DATABASE_URL: scheme "mysql" is not one of postgres, ` +
-					`postgresql`,
+				`OCPP_QUEUE_URL: scheme "postgres" is not one of redis, ` +
+					`rediss`,
 			},
 		},
 		{
 			name: "URL that does not parse hides its text",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: badEscapeURL,
+				ocppgateway.EnvQueueURL: badEscapeURL,
 			},
-			want: []string{"OCPP_DATABASE_URL: is not a URL"},
-		},
-		{
-			name: "queue URL scheme",
-			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-				ocppgateway.EnvQueueURL:    "redis://localhost",
-			},
-			want: []string{
-				`OCPP_QUEUE_URL: scheme "redis" is not one of nats, kafka`,
-			},
+			want: []string{"OCPP_QUEUE_URL: is not a URL"},
 		},
 		{
 			name: "telemetry endpoint scheme",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL:       testDatabaseURL,
+				ocppgateway.EnvQueueURL:          testQueueURL,
 				ocppgateway.EnvTelemetryEndpoint: "localhost:4318",
 			},
 			want: []string{
@@ -203,7 +190,7 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 		{
 			name: "certificate without key",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
+				ocppgateway.EnvQueueURL:    testQueueURL,
 				ocppgateway.EnvTLSCertFile: testCertFile,
 			},
 			want: []string{tlsPair},
@@ -211,15 +198,15 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 		{
 			name: "key without certificate",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-				ocppgateway.EnvTLSKeyFile:  testKeyFile,
+				ocppgateway.EnvQueueURL:   testQueueURL,
+				ocppgateway.EnvTLSKeyFile: testKeyFile,
 			},
 			want: []string{tlsPair},
 		},
 		{
 			name: "station CA without TLS",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL:   testDatabaseURL,
+				ocppgateway.EnvQueueURL:      testQueueURL,
 				ocppgateway.EnvStationCAFile: testCertFile,
 			},
 			want: []string{
@@ -230,8 +217,8 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 		{
 			name: "log level",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-				ocppgateway.EnvLogLevel:    "verbose",
+				ocppgateway.EnvQueueURL: testQueueURL,
+				ocppgateway.EnvLogLevel: "verbose",
 			},
 			want: []string{
 				`OCPP_LOG_LEVEL: "verbose" is not debug, info, warn or error`,
@@ -240,11 +227,10 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 		{
 			name: "every problem at once",
 			values: map[string]string{
-				ocppgateway.EnvQueueURL: "redis://localhost",
+				ocppgateway.EnvQueueURL: "postgres://localhost",
 				ocppgateway.EnvLogLevel: "verbose",
 			},
 			want: []string{
-				ocppgateway.EnvDatabaseURL,
 				ocppgateway.EnvQueueURL,
 				ocppgateway.EnvLogLevel,
 			},
@@ -259,8 +245,8 @@ func TestLoadSettings_InvalidOperators(t *testing.T) {
 		{
 			name: "certificate folder without TLS",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL: testDatabaseURL,
-				ocppgateway.EnvTLSCertDir:  testDir,
+				ocppgateway.EnvQueueURL:   testQueueURL,
+				ocppgateway.EnvTLSCertDir: testDir,
 			},
 			want: []string{
 				"OCPP_TLS_CERT_DIR: needs OCPP_TLS_CERT_FILE and " +
@@ -270,7 +256,7 @@ func TestLoadSettings_InvalidOperators(t *testing.T) {
 		{
 			name: "station domain",
 			values: map[string]string{
-				ocppgateway.EnvDatabaseURL:   testDatabaseURL,
+				ocppgateway.EnvQueueURL:      testQueueURL,
 				ocppgateway.EnvStationDomain: "*.example.com",
 			},
 			want: []string{
