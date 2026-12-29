@@ -51,6 +51,12 @@ setup() {
   [ -z "${output}" ]
 }
 
+@test "the vet: before a compile error is left out" {
+  run bash "${SCRIPT}" error <<<"vet: ./a.go:3:7: undefined: b"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "::error file=./a.go,line=3,col=7::undefined: b" ]
+}
+
 @test "a percent sign in the message is encoded" {
   run bash "${SCRIPT}" error <<<"a.go:1:1: 100% wrong"
   [ "${status}" -eq 0 ]
