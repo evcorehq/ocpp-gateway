@@ -132,9 +132,9 @@ lint-md: ## Run markdownlint (MARKDOWNLINT_VERSION, needs npx) on every Markdown
 	@npx --yes markdownlint-cli@$(MARKDOWNLINT_VERSION) --config .markdownlint.json --ignore node_modules --ignore reports '**/*.md'
 
 format: ## Format Go code to maintain consistent styling across the codebase.
-	@rg --files -g '*.go' | xargs gci write
-	@rg --files -g '*.go' | xargs gofumpt -l -w
-	@rg --files -g '*.go' | xargs golines -w
+	@set -o pipefail; rg --files -g '*.go' | xargs gci write
+	@set -o pipefail; rg --files -g '*.go' | xargs gofumpt -l -w
+	@set -o pipefail; rg --files -g '*.go' | xargs golines -w
 	@gofmt -w .
 
 ##@ Documentation
