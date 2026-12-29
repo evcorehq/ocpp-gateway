@@ -8,9 +8,9 @@ DATE := $(shell date +%Y)
 FUZZ_TIME ?= 5s
 FUZZPROCS ?= 4
 BENCH_TIME ?= 1s
-# Bash with pipefail, so a test run piped to tee still fails the target.
+# A recipe that pipes to tee sets pipefail itself, so that a failed run fails the
+# target. The make of macOS (3.81) ignores .SHELLFLAGS.
 SHELL := /bin/bash
-.SHELLFLAGS := -o pipefail -c
 # Coverage floors of docs/testing.md section 8, per package, all levels.
 COVER_FLOOR ?= 70
 COVER_FLOOR_CMD ?= 50
@@ -59,7 +59,7 @@ test-race: ## Every level under the race detector. Integration tests skip withou
 test-coverage: ## Every level once, under -race, each package held to COVER_FLOOR (cmd/* to COVER_FLOOR_CMD). Needs Docker.
 	@echo -e "\n--- \033[1;32mCoverage\033[0m ---"
 	@mkdir -p reports
-	@TESTDB_REQUIRE_DOCKER=1 go test -mod=readonly -race -count=1 -covermode=atomic \
+	@set -o pipefail; TESTDB_REQUIRE_DOCKER=1 go test -mod=readonly -race -count=1 -covermode=atomic \
 		-coverprofile=reports/coverage.out ./... | tee reports/test.txt
 	@$(COVERFLOOR) -floor $(COVER_FLOOR) -cmd-floor $(COVER_FLOOR_CMD) -skip '$(COVER_SKIP)' reports/test.txt
 
@@ -83,7 +83,7 @@ test-fuzz: ## Run each fuzz target for FUZZ_TIME (default 5s), one at a time.
 test-bench: ## Run the benchmarks for BENCH_TIME (default 1s) into reports/bench.txt. Never part of test.
 	@echo -e "\n--- \033[1;32mBenchmarks\033[0m ---"
 	@mkdir -p reports
-	@go test -mod=readonly -run '^$$' -bench=. -benchtime=$(BENCH_TIME) -benchmem ./... | tee reports/bench.txt
+	@set -o pipefail; go test -mod=readonly -run '^$$' -bench=. -benchtime=$(BENCH_TIME) -benchmem ./... | tee reports/bench.txt
 
 test-scripts: ## Run the bats tests of the shell scripts (scripts/*.bats). Needs bats.
 	@echo -e "\n--- \033[1;32mScript tests\033[0m ---"
