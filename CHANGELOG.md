@@ -20,6 +20,9 @@ with the section names of Conventional Changelog. The project follows
 - The workflow Weekly is now Full tests, and Weekly Security is now Security.
 - `make test-coverage` and `make test-bench` fail on macOS too when a test
   fails.
+- `make test-fuzz` fails when a package does not compile. Before, it left out the
+  fuzz targets of that package and passed.
+- CI also shows the compile errors of `go vet` at their line in the pull request.
 
 ## [v0.2.0] - 2026-12-28
 

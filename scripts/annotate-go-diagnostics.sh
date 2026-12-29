@@ -17,6 +17,7 @@ while IFS= read -r raw; do
     continue
   fi
 
+  raw="${raw#vet: }" # go vet writes it before a compile error
   line="$(encode "${raw}")"
 
   if [[ "${raw}" =~ ^([^:]+):([0-9]+):([0-9]+):[[:space:]](.*)$ ]]; then
