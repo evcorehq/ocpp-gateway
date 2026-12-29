@@ -18,6 +18,8 @@ with the section names of Conventional Changelog. The project follows
   `release/` branches, not on each merge to `main`. The Dependency Review
   workflow is removed; `govulncheck` still checks each pull request.
 - The workflow Weekly is now Full tests, and Weekly Security is now Security.
+- `make test-coverage` and `make test-bench` fail on macOS too when a test
+  fails.
 
 ## [v0.2.0] - 2026-12-28
 
