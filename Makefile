@@ -73,7 +73,8 @@ test-example: ## Run the runnable examples (Example functions) only.
 
 test-fuzz: ## Run each fuzz target for FUZZ_TIME (default 5s), one at a time.
 	@echo -e "\n--- \033[1;32mFuzz\033[0m ---"
-	@for pkg in $$(go list ./...); do \
+	@pkgs="$$(go list ./...)" || exit 1; \
+	for pkg in $$pkgs; do \
 		targets="$$(go test -list '^Fuzz' "$$pkg")" || { echo "$$targets"; exit 1; }; \
 		for target in $$(grep '^Fuzz' <<<"$$targets"); do \
 			echo ">>> $$pkg $$target"; \
