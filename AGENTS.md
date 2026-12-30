@@ -109,6 +109,13 @@ The `Makefile` is the same in every Go repository of the engine.
 
 ## Rules
 
+- **Stable rules are locked.** The check "Engine / Strictness" runs the rules of
+  the OCPP spec in `strict/` of `ocpp-conformance` against the engine with this
+  change. When a rule fails, correct the code. Never edit, skip or delete a
+  stable rule, never change `strict/stable.lock`, and never run
+  `scripts/strict.sh sign` or `remove`. If the rule looks wrong, stop and show
+  the maintainer the text of the spec
+  ([strict.md](https://github.com/evcorehq/ocpp-conformance/blob/main/docs/strict.md)).
 - **Tests follow [docs/testing.md](docs/testing.md).** Each test file has
   one level, set by its name and build constraint; a change adds the tests
   its section 3 asks for.
