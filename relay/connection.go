@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -398,76 +399,32 @@ func (c *connection) closeStatus(err error) (int, string) {
 	return codeAbnormalClosure, ""
 }
 
-// write sends the messages of the core to the socket in order until done
-// closes or a Close of the core closes the socket.
-func (c *connection) write(
+// send writes data to the socket within limit. A write blocks while the station
+// does not read, and the Close of the core waits behind it.
+//
+// When the station did not take data in time, Closed reports 1011. After any
+// other error the socket is already closing, and Closed reports what the
+// station sent.
+func (c *connection) send(
 	ctx context.Context,
-	done <-chan struct{},
-	telemetry *instruments,
-) {
-	for {
-		select {
-		case <-done:
-			return
-		case <-c.wake:
-		}
-
-		if !c.deliver(ctx, c.take(), telemetry) {
-			return
-		}
-	}
-}
-
-// deliver applies msgs to the socket in order. It reports false once the
-// socket is closing.
-func (c *connection) deliver(
-	ctx context.Context,
-	msgs []outgoing,
-	telemetry *instruments,
-) bool {
-	for index, next := range msgs {
-		if !c.apply(ctx, next, telemetry) {
-			discard(msgs[index+afterFirst:])
-
-			return false
-		}
-	}
-
-	return true
-}
-
-// apply writes one Send to the socket or closes it. It reports false once the
-// socket is closing.
-func (c *connection) apply(
-	ctx context.Context,
-	next outgoing,
-	telemetry *instruments,
-) bool {
-	defer next.span.End()
-
-	if closing := next.msg.GetClose(); closing != nil {
-		next.span.SetAttributes(closeCodeKey.Int(int(closing.GetCode())))
-		c.close(int(closing.GetCode()), closing.GetReason())
-
-		return false
-	}
-
-	data := next.msg.GetSend().GetData()
-	next.span.SetAttributes(sizeKey.Int(len(data)))
+	data []byte,
+	limit time.Duration,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 
 	err := c.socket.Write(ctx, data)
-	if err != nil {
-		fail(next.span, "socket write failed")
-		c.close(codeInternalError, "")
-
-		return false
+	if err == nil {
+		return nil
 	}
 
-	telemetry.frame(
-		trace.ContextWithSpan(ctx, next.span), toStation, len(data),
-	)
+	if ctx.Err() != nil {
+		c.setCloseStatus(codeInternalError, reasonNotReading)
+	}
 
-	return true
+	_ = c.socket.Close(codeInternalError, "")
+
+	return fmt.Errorf("relay: write: %w", err)
 }
 
 // discard ends the spans of messages that no longer reach the socket.

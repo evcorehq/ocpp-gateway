@@ -71,7 +71,7 @@ SIGINT or SIGTERM.
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `OCPP_QUEUE_URL` | Yes | The queue server: Redis or Valkey, as `redis://`, `rediss://` with TLS, or `unix://` for a Unix socket. The core must use the same one |
-| `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name, so a node that restarts in place keeps its id |
+| `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name with the listen address, for example `csms-1:9000`, so a node that restarts in place keeps its id. Two gateways need two ids |
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
 | `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
 | `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
@@ -102,7 +102,9 @@ new or changed file at the next connection, without a restart. When it cannot
 use a file, it logs a warning and keeps the last good certificate.
 
 One gateway serves one port, plain or TLS. For stations on security profile 0
-or 1 next to stations on profile 2, run two gateways on the same queue server. The
+or 1 next to stations on profile 2, run two gateways on the same queue server.
+When you set `OCPP_GATEWAY_ID`, give each its own: the core takes a second
+gateway with the same id for a restart of the first, and ends its stations. The
 core checks the profile and the password of each station.
 
 The gateway opens the station listener only after its first heartbeat is on the
@@ -119,6 +121,9 @@ wait in the queue, or in memory while the queue itself is down, and go out
 in order when it is back. A socket closes with `1011` only past 30 seconds,
 16 frames or 2 MiB (ADR 0030 section 2). A frame counts until the core says that
 it is done with it (FrameHandled).
+
+A station that takes no data for 30 seconds is closed with `1011` too. Before that,
+its frames and the Close of the core wait.
 
 ## Telemetry
 

@@ -59,6 +59,9 @@
 // Each Frame has a number, and the core ends it with FrameHandled. So the relay
 // counts these frames without a question to the queue.
 //
+// In the other direction, a station has 30 seconds to take a frame. A station
+// that does not read is closed with 1011 "station does not read".
+//
 // [Relay.Run] sends the heartbeat of the node every 10 seconds, with a boot id
 // that is new for each process ([ADR 0030] section 5). The core answers to the
 // queue destination of that boot id. When no beat has reached the queue for 20

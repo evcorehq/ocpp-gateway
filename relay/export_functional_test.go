@@ -14,6 +14,7 @@ func Shorten(r *Relay, age, beatLimit time.Duration, frames int) {
 		beatEvery:  tick,
 		beatLimit:  beatLimit,
 		retry:      tick,
+		write:      age,
 		watchEvery: tick,
 		bytes:      holdBytes,
 		frames:     frames,

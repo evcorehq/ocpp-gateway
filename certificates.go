@@ -34,6 +34,13 @@ type hostFiles struct {
 	key         fileState
 }
 
+// none tells whether the host has no file.
+func (f hostFiles) none() bool {
+	var missing hostFiles
+
+	return f == missing
+}
+
 // hostCertificate is what the gateway last read for one host name. config
 // is nil when no version of the files was usable yet.
 type hostCertificate struct {
@@ -92,18 +99,26 @@ func (d *certificateDir) configFor(
 	defer d.mu.Unlock()
 
 	files, err := d.state(host)
-	if errors.Is(err, fs.ErrNotExist) {
-		delete(d.hosts, host)
-
-		return nil, nil //nolint:nilnil // crypto/tls uses the base then.
-	}
-
 	if err != nil {
 		d.warn(hello, host, err)
 
 		return nil, nil //nolint:nilnil // crypto/tls uses the base then.
 	}
 
+	if files.none() {
+		delete(d.hosts, host)
+
+		return nil, nil //nolint:nilnil // crypto/tls uses the base then.
+	}
+
+	return d.current(hello, host, files), nil
+}
+
+// current returns the configuration of host, whose files have the given state.
+// It reads the files only when that state changed.
+func (d *certificateDir) current(
+	hello *tls.ClientHelloInfo, host string, files hostFiles,
+) *tls.Config {
 	known := d.hosts[host]
 	if known == nil {
 		known = new(hostCertificate)
@@ -111,7 +126,7 @@ func (d *certificateDir) configFor(
 	}
 
 	if known.files == files {
-		return known.config, nil
+		return known.config
 	}
 
 	// A renewal writes two files, one after the other. Until both match, the
@@ -121,13 +136,15 @@ func (d *certificateDir) configFor(
 	config, err := d.load(host)
 	if err != nil {
 		d.warn(hello, host, err)
-
-		return known.config, nil
 	}
 
-	known.config = config
+	// Without an error the new certificate is in use. When one of the two files
+	// is gone or not there yet, the host has none.
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		known.config = config
+	}
 
-	return config, nil
+	return known.config
 }
 
 // warn logs that the certificate of host is not usable. The gateway goes on:
@@ -139,22 +156,30 @@ func (d *certificateDir) warn(
 		"host", host, "error", err)
 }
 
-// state returns the state of the files of host.
+// state returns the state of the files of host. A file that does not exist has
+// the zero state.
 func (d *certificateDir) state(host string) (hostFiles, error) {
-	certificate, certErr := os.Stat(d.file(host, certExtension))
-	key, keyErr := os.Stat(d.file(host, keyExtension))
+	certificate, certErr := stateOf(d.file(host, certExtension))
+	key, keyErr := stateOf(d.file(host, keyExtension))
 
-	err := errors.Join(certErr, keyErr)
-	if err != nil {
-		return hostFiles{}, err
+	return hostFiles{certificate: certificate, key: key},
+		errors.Join(certErr, keyErr)
+}
+
+// stateOf returns the state of the file name.
+func stateOf(name string) (fileState, error) {
+	var state fileState
+
+	info, err := os.Stat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return state, nil
 	}
 
-	return hostFiles{
-		certificate: fileState{
-			modified: certificate.ModTime(), size: certificate.Size(),
-		},
-		key: fileState{modified: key.ModTime(), size: key.Size()},
-	}, nil
+	if err != nil {
+		return state, fmt.Errorf("read the state of a file: %w", err)
+	}
+
+	return fileState{modified: info.ModTime(), size: info.Size()}, nil
 }
 
 // load reads the certificate of host. The rules for the stations stay the ones

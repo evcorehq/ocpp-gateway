@@ -233,6 +233,28 @@ func TestCertificateDir_Renewal(t *testing.T) {
 	folder.wantServed(t, hostA, baseHost, firstSerial)
 }
 
+// A file without its other half gives the base certificate and one warning.
+func TestCertificateDir_HalfAPair(t *testing.T) {
+	t.Parallel()
+
+	for _, extension := range []string{certExtension, keyExtension} {
+		folder := newCertFolder(t)
+		files := map[string][]byte{
+			certExtension: certificate(t, hostA, firstSerial).chain,
+			keyExtension:  certificate(t, hostA, firstSerial).key,
+		}
+
+		folder.write(t, hostA+extension, files[extension])
+		folder.wantServed(t, hostA, baseHost, firstSerial)
+		folder.wantServed(t, hostA, baseHost, firstSerial)
+
+		got := strings.Count(folder.logs.String(), unusable)
+		if got != oneWarning {
+			t.Errorf("only %s: %d warnings, want one", extension, got)
+		}
+	}
+}
+
 // The rules for the client certificates do not depend on the host name.
 func TestCertificateDir_KeepsTheStationCAs(t *testing.T) {
 	t.Parallel()

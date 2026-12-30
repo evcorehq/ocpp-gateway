@@ -8,6 +8,27 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- The gateway id defaults to the host name with the address of the listener, for
+  example `csms-1:9000`. Before, two gateways on one host shared an id, and the
+  core ended the stations of the first when the second started.
+
+### Bug Fixes
+
+- A station that does not read its socket is closed after 30 seconds. Before,
+  its messages waited without a limit and a Close of the core did not reach it.
+  Closed then has code 1011 and the reason "station does not read".
+- A shutdown closes all stations at the same time. Before, it closed 32 at a
+  time and could end before it reached the others.
+- When no answer to Connect arrives, the gateway publishes Closed, so the core
+  does not keep a station that is gone. The reason in Closed is the true one.
+- An idle HTTP connection is closed after 10 seconds. Before, a client could
+  keep connections open without a password.
+- A host name with only one of its two certificate files gives one warning and
+  uses the base certificate. Before, the gateway read the files again and warned
+  at each handshake.
+
 ### Build System
 
 - `scripts/release.sh` stops when the Full tests workflow did not pass for the
@@ -25,6 +46,8 @@ with the section names of Conventional Changelog. The project follows
 - CI also shows the compile errors of `go vet` at their line in the pull request.
 - CI shows the last diagnostic of a tool also when its output has no line break
   at the end.
+- Update `ocppapi` to v0.9.0, and `ocppqueue`, `ocppsecurity` and `ocppws` to
+  the main commits with the fixes of the engine audit.
 
 ## [v0.2.0] - 2026-12-28
 

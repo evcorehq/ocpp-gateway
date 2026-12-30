@@ -92,6 +92,8 @@ type flakyQueue struct {
 
 	down     atomic.Bool
 	failAcks atomic.Int32
+	// lostReply makes the next Publish store its message and fail.
+	lostReply atomic.Bool
 }
 
 func (e *flakyQueue) Publish(
@@ -101,8 +103,12 @@ func (e *flakyQueue) Publish(
 		return errQueueDown
 	}
 
-	//nolint:wrapcheck // Test double.
-	return e.Queue.Publish(ctx, destination, msg)
+	err := e.Queue.Publish(ctx, destination, msg)
+	if err == nil && e.lostReply.Swap(false) {
+		return errQueueDown
+	}
+
+	return err //nolint:wrapcheck // Test double.
 }
 
 //nolint:ireturn // The port hands out an ocppqueue.Delivery.
@@ -172,9 +178,10 @@ func startRelay(
 	t.Helper()
 
 	end := &flakyQueue{
-		Queue:    broker.Open(),
-		down:     atomic.Bool{},
-		failAcks: atomic.Int32{},
+		Queue:     broker.Open(),
+		down:      atomic.Bool{},
+		failAcks:  atomic.Int32{},
+		lostReply: atomic.Bool{},
 	}
 	errs := make(chan error, errorBuffer)
 	record := newRecorder()
