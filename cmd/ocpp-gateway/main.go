@@ -9,9 +9,8 @@
 // On start the gateway beats on the queue and opens the station listener only
 // after the first beat, so a station never connects to a node that cannot reach
 // the queue. On SIGINT or SIGTERM it stops taking stations, closes every socket
-// with 1001 Going Away, publishes Closed for each, and exits within 10 seconds.
-// With a telemetry collector that does not answer, it takes up to 3 seconds
-// more to send the last data.
+// with 1001 Going Away, publishes Closed for each, and exits within 10 seconds,
+// also when the queue server or the telemetry collector does not answer.
 //
 // [ADR 0030]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0030-gateway-link-recovery-and-contract.md
 package main
@@ -67,20 +66,21 @@ const (
 )
 
 // shutdownTimeout bounds the stop: the listener's open requests and the
-// drain of the sockets (ADR 0030 section 8). The queue can take 2 seconds more
-// to close, so the program stops within 10 seconds. readHeaderTimeout bounds
-// how long a station may take to send the HTTP headers of its WebSocket
-// handshake. The station server sets no ReadTimeout or WriteTimeout: they
-// would put a deadline on the connection and cut long-lived WebSockets.
-// net/http clears the read deadline once the headers are read. idleTimeout
-// bounds how long a connection stays open between two HTTP requests. It does
-// not reach a WebSocket.
+// drain of the sockets (ADR 0030 section 8). A station has 5 seconds to answer
+// the close. The queue can then take 2 seconds to close and the telemetry 1.5
+// seconds, so the program stops within 10 seconds. readHeaderTimeout bounds how
+// long a station may take to send the HTTP headers of its WebSocket handshake.
+// The station server sets no ReadTimeout or WriteTimeout: they would put a
+// deadline on the connection and cut long-lived WebSockets. net/http clears the
+// read deadline once the headers are read. idleTimeout bounds how long a
+// connection stays open between two HTTP requests. It does not reach a
+// WebSocket.
 //
 // maxHeaderBytes bounds the headers of a handshake. The gateway passes the
 // Authorization header to the core through the queue, and a password has at
 // most 64 characters (OCPP 2.1 Part 2, A00.FR.205).
 const (
-	shutdownTimeout   = 8 * time.Second
+	shutdownTimeout   = 6 * time.Second
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = 10 * time.Second
 	maxHeaderBytes    = 16 << 10
@@ -133,7 +133,7 @@ func run(
 	return relayStations(ctx, settings, record, ready, open)
 }
 
-// stopTelemetry sends the last telemetry, for at most 3 seconds.
+// stopTelemetry sends the last telemetry, for at most 1.5 seconds.
 func stopTelemetry(ctx context.Context, record *telemetry.Telemetry) {
 	err := record.Shutdown(ctx)
 	if err != nil {

@@ -113,8 +113,8 @@ the queue server does not answer at the start, the gateway exits with code 1.
 
 On SIGINT or SIGTERM the gateway takes no new station, closes every socket
 with `1001 Going Away`, tells the core with Closed, and exits within 10
-seconds (ADR 0030 section 8 of `evcorehq/ocpp`). A telemetry collector that
-does not answer adds up to 3 seconds.
+seconds (ADR 0030 section 8 of `evcorehq/ocpp`), also when the queue server or
+the telemetry collector does not answer.
 
 While the core is away, every socket stays open: the frames of a station
 wait in the queue, or in memory while the queue itself is down, and go out

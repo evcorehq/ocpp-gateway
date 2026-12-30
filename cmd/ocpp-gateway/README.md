@@ -17,9 +17,8 @@ gateway uses no database.
 On start the gateway beats on the queue and opens the station listener only
 after the first beat, so a station never connects to a node that cannot reach
 the queue. On SIGINT or SIGTERM it stops taking stations, closes every socket
-with 1001 Going Away, publishes Closed for each, and exits within 10 seconds.
-With a telemetry collector that does not answer, it takes up to 3 seconds more
-to send the last data.
+with 1001 Going Away, publishes Closed for each, and exits within 10 seconds,
+also when the queue server or the telemetry collector does not answer.
 
 This package is part of [`ocppgateway`](../../README.md).
 

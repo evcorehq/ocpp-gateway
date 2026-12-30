@@ -28,7 +28,7 @@ import (
 
 // shutdownTimeout bounds how long Shutdown waits for the last data to reach
 // the collector.
-const shutdownTimeout = 3 * time.Second
+const shutdownTimeout = 1500 * time.Millisecond
 
 // The paths of the three signals under the endpoint (OTLP specification,
 // "OTLP/HTTP Request").
@@ -118,9 +118,9 @@ func (t *Telemetry) TracerProvider() trace.TracerProvider { return t.tracers }
 //nolint:ireturn // The OpenTelemetry API is made of interfaces.
 func (t *Telemetry) MeterProvider() metric.MeterProvider { return t.meters }
 
-// Shutdown sends what is still in the buffers, for at most 3 seconds, and ends
-// the telemetry. It works also when ctx has ended. It returns an error when
-// the collector did not take everything.
+// Shutdown sends what is still in the buffers, for at most 1.5 seconds, and
+// ends the telemetry. It works also when ctx has ended. It returns an error
+// when the collector did not take everything.
 func (t *Telemetry) Shutdown(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(
 		context.WithoutCancel(ctx), shutdownTimeout,

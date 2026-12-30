@@ -194,11 +194,11 @@ func TestStart_withoutCollector(t *testing.T) {
 }
 
 // A collector that takes the connection and never answers holds up the stop
-// for 3 seconds at most.
+// for 1.5 seconds at most.
 //
 //nolint:paralleltest // Start sets the error handler of the process.
 func TestShutdown_silentCollector(t *testing.T) {
-	const bound = 4 * time.Second
+	const bound = 2 * time.Second
 
 	var listening net.ListenConfig
 
@@ -228,6 +228,6 @@ func TestShutdown_silentCollector(t *testing.T) {
 	}
 
 	if took := time.Since(start); took > bound {
-		t.Errorf("Shutdown took %s, want at most 3 seconds", took)
+		t.Errorf("Shutdown took %s, want at most 1.5 seconds", took)
 	}
 }
