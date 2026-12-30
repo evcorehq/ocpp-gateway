@@ -25,7 +25,7 @@ func TestLoader_GatewayID_HostnameUnknown(t *testing.T) {
 			errs:     nil,
 		}
 
-		if got := load.gatewayID(); got != "" {
+		if got := load.gatewayID(defaultStationListenAddress); got != "" {
 			t.Errorf("gatewayID = %q, want empty", got)
 		}
 

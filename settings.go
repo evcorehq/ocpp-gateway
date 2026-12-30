@@ -33,6 +33,9 @@ const (
 // EnvStationListenAddress is empty.
 const defaultStationListenAddress = ":9000"
 
+// portSeparator comes before the port in a TCP address.
+const portSeparator = ":"
+
 // ErrInvalidSettings is wrapped by every error that [LoadSettings] returns.
 var ErrInvalidSettings = errors.New("invalid settings")
 
@@ -53,9 +56,11 @@ type Settings struct {
 
 	// GatewayID names this gateway node on the queue. The core sends the
 	// answers for a station (ConnectResult, Send, Close) to the node that
-	// holds its socket. The default is the host name, so a node that
-	// restarts in place keeps its id. A new pod or container gets a new
-	// host name, and so a new id, together with new sockets.
+	// holds its socket. The default is the host name with the address of
+	// the listener, for example "csms-1:9000", so a node that restarts in
+	// place keeps its id and two gateways on one host have two ids. A new pod
+	// or container gets a new host name, and so a new id, together with new
+	// sockets.
 	GatewayID string
 
 	// StationListenAddress is the TCP address where stations connect.
@@ -109,7 +114,7 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 		QueueURL: load.url(EnvQueueURL, "redis", "rediss",
 			"unix"),
 		TelemetryEndpoint:    load.url(EnvTelemetryEndpoint, "http", "https"),
-		GatewayID:            load.gatewayID(),
+		GatewayID:            "",
 		StationListenAddress: load.value(EnvStationListenAddress),
 		TLSCertFile:          load.value(EnvTLSCertFile),
 		TLSKeyFile:           load.value(EnvTLSKeyFile),
@@ -126,6 +131,8 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 	if settings.StationListenAddress == "" {
 		settings.StationListenAddress = defaultStationListenAddress
 	}
+
+	settings.GatewayID = load.gatewayID(settings.StationListenAddress)
 
 	load.checkTLS(settings)
 
@@ -173,9 +180,11 @@ func (l *loader) url(name string, schemes ...string) *url.URL {
 	return nil
 }
 
-// gatewayID returns the gateway id setting, or the host name when it is
-// empty. The queue carries the id as Protocol Buffers text, so it is UTF-8.
-func (l *loader) gatewayID() string {
+// gatewayID returns the gateway id setting. When it is empty, the id is the
+// host name with listen, the address of the listener: two gateways on one host
+// must not share an id. The queue carries the id as Protocol Buffers text, so
+// it is UTF-8.
+func (l *loader) gatewayID(listen string) string {
 	gatewayID := l.value(EnvGatewayID)
 	if !utf8.ValidString(gatewayID) {
 		l.failf(EnvGatewayID, "%q is not valid UTF-8", gatewayID)
@@ -187,14 +196,18 @@ func (l *loader) gatewayID() string {
 		return gatewayID
 	}
 
-	gatewayID, err := l.hostname()
-	if err != nil || gatewayID == "" {
+	host, err := l.hostname()
+	if err != nil || host == "" {
 		l.failf(EnvGatewayID, "is empty and the host name is unknown")
 
 		return ""
 	}
 
-	return gatewayID
+	if strings.HasPrefix(listen, portSeparator) {
+		return host + listen
+	}
+
+	return host + "/" + listen
 }
 
 // stationDomain returns the station domain setting in lower case.

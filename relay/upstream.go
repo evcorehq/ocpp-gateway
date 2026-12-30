@@ -2,6 +2,7 @@ package relay
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -35,10 +36,17 @@ const (
 	// retryDelay is the pause before the relay tries a failed Publish or
 	// Receive again.
 	retryDelay = time.Second
+	// writeLimit is how long a station may take to read one frame. It is
+	// the time after which a station's own CALL times out, too.
+	writeLimit = 30 * time.Second
 	// watchEvery is how often the relay looks at the age of the frames of a
 	// station.
 	watchEvery = time.Second
 )
+
+// errEncode reports a message that cannot go on the queue, for example with
+// text of the station that is not UTF-8.
+var errEncode = errors.New("encode")
 
 // limits are the bounds and intervals of the relay. Tests shorten them.
 type limits struct {
@@ -46,6 +54,7 @@ type limits struct {
 	beatEvery  time.Duration
 	beatLimit  time.Duration
 	retry      time.Duration
+	write      time.Duration
 	watchEvery time.Duration
 	bytes      int64
 	frames     int
@@ -58,6 +67,7 @@ func defaultLimits() limits {
 		beatEvery:  beatEvery,
 		beatLimit:  beatLimit,
 		retry:      retryDelay,
+		write:      writeLimit,
 		watchEvery: watchEvery,
 		bytes:      holdBytes,
 		frames:     holdFrames,
@@ -162,7 +172,7 @@ func (r *Relay) publishInput(
 
 	body, err := proto.Marshal(input)
 	if err != nil {
-		return fmt.Errorf("encode: %w", err)
+		return fmt.Errorf("%w: %w", errEncode, err)
 	}
 
 	err = r.queue.Publish(ctx, gateway.CoreDestination, ocppqueue.Message{

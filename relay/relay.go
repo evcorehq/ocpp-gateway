@@ -36,8 +36,11 @@ const (
 	codeInternalError    = 1011
 	reasonNoSubprotocol  = "no agreed subprotocol"
 	reasonConnectTimeout = "connect timed out"
+	reasonConnectFailed  = "connect not published"
+	reasonStationLeft    = "station left before the answer"
 	reasonGatewayStops   = "gateway shutting down"
 	reasonCoreAway       = "core unavailable"
+	reasonNotReading     = "station does not read"
 	reasonTooManyFrames  = "too many frames for the station"
 )
 
@@ -56,12 +59,6 @@ const noTimeout time.Duration = 0
 // noPings turns off the pings of the gateway. The station pings on its
 // WebSocketPingInterval and the gateway answers (OCPP-J 1.6 section 5.3).
 const noPings time.Duration = 0
-
-// drainParallel is how many sockets the relay closes at a time. Each close
-// waits up to 5 seconds for the close frame of the station, so about 64
-// sockets close inside the 10 second drain bound of ADR 0030 section 8,
-// even when no station answers. Most stations answer at once.
-const drainParallel = 32
 
 // ErrStationMismatch is logged on [Options.Logger] when the core
 // sends a message whose operator or station id differs from the station of
@@ -283,18 +280,12 @@ func (r *Relay) receive(ctx context.Context, destination string) bool {
 	}
 }
 
-// closeAll closes conns with code and reason, drainParallel at a time.
+// closeAll starts the close of conns with code and reason. It does not wait: a
+// station that is silent holds its close for 5 seconds, and the others must not
+// wait for it.
 func closeAll(conns []*connection, code int, reason string) {
-	limit := make(chan struct{}, drainParallel)
-
 	for _, conn := range conns {
-		limit <- struct{}{}
-
-		go func() {
-			defer func() { <-limit }()
-
-			conn.close(code, reason)
-		}()
+		go conn.close(code, reason)
 	}
 }
 
@@ -411,7 +402,7 @@ func (r *Relay) serve(ctx context.Context, socket *ocppws.Conn) {
 
 	done := make(chan struct{})
 
-	helpers.Go(func() { conn.write(ctx, done, r.instruments) })
+	helpers.Go(func() { r.write(ctx, conn, done) })
 	helpers.Go(func() { r.watch(conn, done) })
 
 	err := r.read(ctx, conn)
@@ -425,6 +416,77 @@ func (r *Relay) serve(ctx context.Context, socket *ocppws.Conn) {
 	}
 
 	discard(conn.take())
+}
+
+// write sends the messages of the core to the socket of conn in order until
+// done closes or a Close of the core closes the socket.
+func (r *Relay) write(
+	ctx context.Context,
+	conn *connection,
+	done <-chan struct{},
+) {
+	for {
+		select {
+		case <-done:
+			return
+		case <-conn.wake:
+		}
+
+		if !r.deliver(ctx, conn, conn.take()) {
+			return
+		}
+	}
+}
+
+// deliver applies msgs to the socket in order. It reports false once the
+// socket is closing.
+func (r *Relay) deliver(
+	ctx context.Context,
+	conn *connection,
+	msgs []outgoing,
+) bool {
+	for index, next := range msgs {
+		if !r.apply(ctx, conn, next) {
+			discard(msgs[index+afterFirst:])
+
+			return false
+		}
+	}
+
+	return true
+}
+
+// apply writes one Send to the socket or closes it. It reports false once the
+// socket is closing.
+func (r *Relay) apply(
+	ctx context.Context,
+	conn *connection,
+	next outgoing,
+) bool {
+	defer next.span.End()
+
+	if closing := next.msg.GetClose(); closing != nil {
+		next.span.SetAttributes(closeCodeKey.Int(int(closing.GetCode())))
+		conn.close(int(closing.GetCode()), closing.GetReason())
+
+		return false
+	}
+
+	data := next.msg.GetSend().GetData()
+	next.span.SetAttributes(sizeKey.Int(len(data)))
+
+	err := conn.send(ctx, data, r.limits.write)
+	if err != nil {
+		fail(next.span, "socket write failed")
+
+		return false
+	}
+
+	r.instruments.frame(
+		trace.ContextWithSpan(ctx, next.span), toStation, len(data),
+	)
+
+	return true
 }
 
 // read hands each frame of conn to its publisher, in order, until the

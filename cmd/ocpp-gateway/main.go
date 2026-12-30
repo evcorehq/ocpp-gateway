@@ -69,13 +69,15 @@ const (
 // shutdownTimeout bounds the stop: the listener's open requests and the
 // drain of the sockets (ADR 0030 section 8). readHeaderTimeout bounds how
 // long a station may take to send the HTTP headers of its WebSocket
-// handshake. The station server sets no ReadTimeout, WriteTimeout or
-// IdleTimeout: they would put a deadline on the connection and cut
-// long-lived WebSockets. net/http clears the read deadline once the
-// headers are read.
+// handshake. The station server sets no ReadTimeout or WriteTimeout: they
+// would put a deadline on the connection and cut long-lived WebSockets.
+// net/http clears the read deadline once the headers are read. idleTimeout
+// bounds how long a connection stays open between two HTTP requests. It does
+// not reach a WebSocket.
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
+	idleTimeout       = 10 * time.Second
 )
 
 func main() {
@@ -237,6 +239,7 @@ func serve(
 	server := &http.Server{
 		Handler:           stations,
 		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 

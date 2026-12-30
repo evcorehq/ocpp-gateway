@@ -30,6 +30,7 @@ const (
 	testQueueURL = "redis://localhost:6379/0"
 	testCertFile = "../../testdata/cert.pem"
 	testKeyFile  = "../../testdata/key.pem"
+	network      = "tcp"
 	loopback     = "127.0.0.1:0"
 	startTimeout = 5 * time.Second
 	// queueWait is how long TestRun_WaitsForTheQueue checks that no
@@ -453,13 +454,52 @@ func (g program) handshake(t *testing.T, version, suite uint16) error {
 
 	//nolint:exhaustruct_v5 // The other fields keep the crypto/tls defaults.
 	conn, err := (&tls.Dialer{Config: config}).DialContext(
-		t.Context(), "tcp", g.addr.String(),
+		t.Context(), network, g.addr.String(),
 	)
 	if err != nil {
 		return err //nolint:wrapcheck // the test prints it
 	}
 
 	return conn.Close() //nolint:wrapcheck // the test prints it
+}
+
+// A connection that stays silent after an HTTP answer is closed. The client
+// needs no password to open one.
+func TestRun_ClosesAnIdleConnection(t *testing.T) {
+	t.Parallel()
+
+	running := start(t, map[string]string{
+		ocppgateway.EnvQueueURL:             testQueueURL,
+		ocppgateway.EnvStationListenAddress: loopback,
+		ocppgateway.EnvGatewayID:            testGatewayID,
+	})
+
+	conn, err := new(net.Dialer).DialContext(
+		t.Context(), network, running.addr.String(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	err = conn.SetDeadline(time.Now().Add(idleTimeout + readHeaderTimeout))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: csms\r\n\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ReadAll ends when the gateway closes the connection.
+	answer, err := io.ReadAll(conn)
+	if err != nil || !strings.Contains(string(answer), "426") {
+		t.Errorf("answer %q and error %v, want 426 and a close", answer, err)
+	}
+
+	running.stopAndCheck(t)
 }
 
 // A gateway that cannot beat never opens its listener, and still stops
@@ -723,7 +763,7 @@ func runServerStopped(t *testing.T, server *fakeServer, drain error) error {
 
 	var listenConfig net.ListenConfig
 
-	listener, err := listenConfig.Listen(t.Context(), "tcp", loopback)
+	listener, err := listenConfig.Listen(t.Context(), network, loopback)
 	if err != nil {
 		t.Fatal(err)
 	}

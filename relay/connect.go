@@ -2,6 +2,7 @@ package relay
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -14,9 +15,15 @@ import (
 // publishTimeout bounds one Publish of the relay.
 const publishTimeout = 10 * time.Second
 
+// errNoAnswer refuses an upgrade that got no answer of the core.
+var errNoAnswer = &ocppws.RefusalError{
+	StatusCode: http.StatusServiceUnavailable,
+}
+
 // accept publishes Connect and waits for the ConnectResult of the core.
 // When the queue does not take Connect, it refuses the upgrade with 503 at
-// once (ADR 0030 section 3).
+// once (ADR 0030 section 3), and publishes Closed: an error does not prove that
+// the queue did not store Connect.
 func (r *Relay) accept(
 	ctx context.Context,
 	handshake ocppws.Handshake,
@@ -48,14 +55,17 @@ func (r *Relay) accept(
 
 	err = r.publishInput(ctx, conn.key(), stationInput(msg))
 	if err != nil {
-		r.remove(conn)
 		r.report(ctx, fmt.Errorf(
 			"relay: publish Connect of station %q: %w", conn.name(), err,
 		))
 
-		return "", &ocppws.RefusalError{
-			StatusCode: http.StatusServiceUnavailable,
+		if errors.Is(err, errEncode) {
+			r.remove(conn)
+
+			return "", errNoAnswer
 		}
+
+		return "", r.giveUp(ctx, conn, reasonConnectFailed)
 	}
 
 	return r.await(ctx, held, conn)
@@ -71,13 +81,19 @@ func (r *Relay) await(
 	timer := time.NewTimer(r.options.ConnectTimeout)
 	defer timer.Stop()
 
-	var result *gateway.ConnectResult
+	var (
+		result *gateway.ConnectResult
+		reason string
+	)
 
 	select {
 	case result = <-conn.result:
 	case <-timer.C:
+		reason = reasonConnectTimeout
 	case <-r.stopped:
+		reason = reasonGatewayStops
 	case <-ctx.Done():
+		reason = reasonStationLeft
 	}
 
 	if result.GetRefused() != nil {
@@ -88,30 +104,12 @@ func (r *Relay) await(
 		}
 	}
 
-	// From here on the core holds a session for conn, so conn needs a
-	// publisher that ends with Closed.
-	r.keep()
-
-	// The publisher outlives the request: it publishes Closed after the
-	// socket is gone.
-	publishCtx := context.WithoutCancel(ctx)
-
-	go func() {
-		defer r.end()
-
-		r.publish(publishCtx, conn)
-	}()
-
 	if result.GetAccepted() == nil {
-		// No answer: the core may still open a session for conn, so it
-		// learns that the socket never opened.
-		r.remove(conn)
-		r.holdClosed(ctx, conn, codeAbnormalClosure, reasonConnectTimeout)
-
-		return "", &ocppws.RefusalError{
-			StatusCode: http.StatusServiceUnavailable,
-		}
+		return "", r.giveUp(ctx, conn, reason)
 	}
+
+	// From here on the core holds a session for conn.
+	r.startPublisher(ctx, conn)
 
 	subprotocol := result.GetAccepted().GetSubprotocol()
 	if subprotocol == "" {
@@ -123,6 +121,35 @@ func (r *Relay) await(
 	held.conn = conn
 
 	return subprotocol, nil
+}
+
+// giveUp ends conn without an answer of the core and returns the refusal with
+// 503. The core may still open a session for conn, so it learns that the socket
+// never opened.
+func (r *Relay) giveUp(
+	ctx context.Context,
+	conn *connection,
+	reason string,
+) error {
+	r.startPublisher(ctx, conn)
+	r.remove(conn)
+	r.holdClosed(ctx, conn, codeAbnormalClosure, reason)
+
+	return errNoAnswer
+}
+
+// startPublisher starts the publisher of conn, which ends with Closed. It
+// outlives the request: Closed goes out after the socket is gone.
+func (r *Relay) startPublisher(ctx context.Context, conn *connection) {
+	r.keep()
+
+	publishCtx := context.WithoutCancel(ctx)
+
+	go func() {
+		defer r.end()
+
+		r.publish(publishCtx, conn)
+	}()
 }
 
 // connectMessage builds Connect from the facts of the HTTP request. Its

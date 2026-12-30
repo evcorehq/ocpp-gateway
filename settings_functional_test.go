@@ -87,7 +87,7 @@ func TestLoadSettings_Defaults(t *testing.T) {
 
 	want := tlsSettings("", "", "")
 	want.QueueURL = mustParse(t, testQueueURL)
-	want.GatewayID = host
+	want.GatewayID = host + ":9000"
 	want.StationListenAddress = ":9000"
 
 	if !reflect.DeepEqual(got, want) {
