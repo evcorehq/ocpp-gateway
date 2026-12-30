@@ -40,8 +40,8 @@ github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 github.com/evcorehq/ocppapi v0.10.0 h1:WHhBet5Y6m5DpaFdtMsxxNz4E6ud8QoWWzThElwL9S0=
 github.com/evcorehq/ocppapi v0.10.0/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
-github.com/evcorehq/ocppqueue v0.1.2-0.20261230211147-81aa017f9cab h1:d8CMgDwjRPFLCBC7M+IP8hTRSdS37SdZFuIn9HXFD+c=
-github.com/evcorehq/ocppqueue v0.1.2-0.20261230211147-81aa017f9cab/go.mod h1:VomaQbqAhsMm/Ke1VYvqrZz3f82RKCElN3epwKbqwr4=
+github.com/evcorehq/ocppqueue v0.1.2-0.20261230212014-bd7bcd18b03c h1:N7gAPXWqgb5qGavY8q8BeGJGS7CFH1sIDMLeoxhdXpM=
+github.com/evcorehq/ocppqueue v0.1.2-0.20261230212014-bd7bcd18b03c/go.mod h1:VomaQbqAhsMm/Ke1VYvqrZz3f82RKCElN3epwKbqwr4=
 github.com/evcorehq/ocppsecurity v0.2.2-0.20261230205853-ebb1da2626bd h1:Dw46XXlPxWiA5UX5xmKJDJZQ9w936r11p9A3WZW1uZo=
 github.com/evcorehq/ocppsecurity v0.2.2-0.20261230205853-ebb1da2626bd/go.mod h1:vDHeRpxtd9GnXCh5Gwg6jg/h3lEjjpABclztB3JcPLg=
 github.com/evcorehq/ocppws v0.3.1 h1:52IdzyM+NvLuuESWK2ftAT/eVCmdBfNyx09VTBBwTmQ=

@@ -19,8 +19,8 @@ with the section names of Conventional Changelog. The project follows
   stayed until the file changed.
 - The headers of a handshake can have at most 16 KiB. Before, a client without a
   password could send 1 MiB.
-- The gateway stops within 10 seconds when the queue server does not answer.
-  Before, it could take twice as long.
+- The gateway stops within 10 seconds when the queue server or the collector of
+  the telemetry does not answer. Before, it could take twice as long.
 
 ### Build System
 

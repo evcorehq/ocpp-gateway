@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"os/exec"
 	"runtime"
@@ -22,8 +23,6 @@ import (
 const (
 	// stopLimit is the time that the README gives the gateway to stop.
 	stopLimit = 10 * time.Second
-	// connectTime lets the stations reach the gateway.
-	connectTime = time.Second
 	// connecting is the number of stations that connect while the server hangs.
 	connecting = 8
 	// one is room for one value.
@@ -52,18 +51,22 @@ func TestRun_StopsWhileTheQueueHangs(t *testing.T) {
 	docker(t, "pause", server)
 	defer docker(t, "unpause", server)
 
+	asked := make(chan struct{}, connecting)
+
 	for range connecting {
-		go connect(t, listener)
+		go connect(t, listener, asked)
 	}
 
-	time.Sleep(connectTime)
+	for range connecting {
+		<-asked
+	}
 
 	began := time.Now()
 
 	stop()
 	<-exit
 
-	if took := time.Since(began); took > stopLimit+connectTime {
+	if took := time.Since(began); took > stopLimit {
 		t.Errorf("the gateway stopped after %v, want %v", took, stopLimit)
 	}
 }
@@ -118,13 +121,21 @@ func docker(t *testing.T, verb string, server testcontainers.Container) {
 	}
 }
 
-// connect sends the handshake of a station and waits for the answer.
-func connect(t *testing.T, listener net.Addr) {
+// connect sends the handshake of a station, reports it on asked, and waits for
+// the answer.
+func connect(t *testing.T, listener net.Addr, asked chan<- struct{}) {
 	t.Helper()
 
+	//nolint:exhaustruct_v5 // The other hooks stay off.
+	trace := &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) {
+			asked <- struct{}{}
+		},
+	}
+
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodGet, "http://"+listener.String()+"/CP001",
-		http.NoBody,
+		httptrace.WithClientTrace(t.Context(), trace), http.MethodGet,
+		"http://"+listener.String()+"/CP001", http.NoBody,
 	)
 	if err != nil {
 		t.Error(err)
