@@ -2,18 +2,13 @@ name: Security
 
 on:
   workflow_dispatch:
-  # Push runs only on main. Pull requests are covered by the pull_request
-  # event, so a push to a pull request branch does not start a second run.
-  push:
-    branches:
-      - main
-  pull_request:
+  # CI runs govulncheck on each pull request. This run finds a vulnerability
+  # that became known after the last change.
   schedule:
     - cron: "0 6 * * 0" # 06:00 UTC weekly (Sunday)
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
   contents: read
