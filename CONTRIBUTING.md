@@ -57,7 +57,7 @@ The "Checks" job of CI compares the exported API of every pull request with its
 base commit. An incompatible change fails the job, unless a commit of the pull
 request declares it breaking, in the Conventional Commits form (`type!:` in the
 subject or a `BREAKING CHANGE:` footer). The module path stays
-`github.com/evcorehq/ocppgateway` in every v0 and v1 release, also after a
+`github.com/evcorehq/ocppgateway` for v0 and v1, also after a
 breaking change before v1.0.0. From v2.0.0 on, Go needs the major version of the
 release at the end of the path: `github.com/evcorehq/ocppgateway/v2` for v2,
 `github.com/evcorehq/ocppgateway/v3` for v3.
