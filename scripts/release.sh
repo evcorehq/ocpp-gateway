@@ -114,12 +114,12 @@ echo "pushing tag '${tag}'..." >&2
 if ! report="$(git push --porcelain origin "refs/tags/${tag}")"; then
   echo "${report}" >&2
   # The report has one line for each push address that answered. Remove the
-  # local tag only when every address refused it: it would stop the next run.
-  # An address without a line may have the tag.
+  # local tag only when a hook or a rule declined it at every address: it would
+  # stop the next run. After any other answer, or none, origin may have the tag.
   ref=$'\t'"refs/tags/${tag}:refs/tags/${tag}"$'\t'
   addresses="$(git remote get-url --push --all origin | wc -l)"
-  refused="$(grep -cF "!${ref}[remote rejected]" <<<"${report}" || true)"
-  if ((refused == addresses)); then
+  declined="$(grep -c "^!${ref}\[remote rejected\] (.*declined" <<<"${report}" || true)"
+  if ((declined == addresses)); then
     git tag -d "${tag}" >/dev/null
     echo "origin does not have the tag '${tag}'; removed the local tag" >&2
     echo "fix the push, then run this script again" >&2

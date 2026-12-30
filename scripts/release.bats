@@ -319,8 +319,7 @@ EOF
   git remote set-url --push --add origin "${STATE}/gone.git"
   release v1.2.0
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"origin has the tag 'v1.2.0'"* ]]
-  [[ "${output}" != *"cannot check"* ]]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
   [ "$(git tag --list)" = "v1.2.0" ]
   [ "$(git -C "${ORIGIN}" tag --list)" = "v1.2.0" ]
 }
@@ -332,7 +331,7 @@ EOF
   git remote set-url --push --add origin "${STATE}/gone.git"
   release v1.2.0
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"origin has the tag 'v1.2.0'"* ]]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
   [ "$(git tag --list)" = "v1.2.0" ]
   [ "$(git -C "${STATE}/push.git" tag --list)" = "v1.2.0" ]
 }
@@ -347,9 +346,21 @@ EOF
   git remote set-url --push --add origin "${ORIGIN}"
   release v1.2.0
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"origin has the tag 'v1.2.0'"* ]]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
   [ "$(git tag --list)" = "v1.2.0" ]
   [ "$(git -C "${STATE}/push.git" tag --list)" = "v1.2.0" ]
+}
+
+@test "a tag stays when a push address hides that it has it" {
+  # The push address has the tag already, and refuses every push to a tag.
+  git clone -q --bare "${ORIGIN}" "${STATE}/push.git"
+  git -C "${STATE}/push.git" tag v1.2.0
+  git -C "${STATE}/push.git" config receive.hideRefs refs/tags
+  git remote set-url --push origin "${STATE}/push.git"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"cannot check whether origin has the tag 'v1.2.0'"* ]]
+  [ "$(git tag --list)" = "v1.2.0" ]
 }
 
 @test "a release runs the quality gates, signs and pushes the tag, and publishes the notes" {
