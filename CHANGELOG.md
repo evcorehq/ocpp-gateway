@@ -8,7 +8,7 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
-### BREAKING CHANGES
+### ⚠ BREAKING CHANGES
 
 - The gateway does not start with a certificate without an organizationName
   (OCPP 1.6 Security Whitepaper, A00.FR.509; OCPP 2.0.1 and 2.1, A00.FR.509). A

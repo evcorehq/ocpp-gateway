@@ -109,10 +109,12 @@ func certificate(
 	//nolint:exhaustruct_v5 // The other fields do not matter here.
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(serial),
-		Subject:      pkix.Name{CommonName: host},
-		DNSNames:     []string{host},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
+		Subject: pkix.Name{
+			Organization: []string{"evcorehq"}, CommonName: host,
+		},
+		DNSNames:  []string{host},
+		NotBefore: time.Now().Add(-time.Hour),
+		NotAfter:  time.Now().Add(time.Hour),
 	}
 
 	raw, err := x509.CreateCertificate(
