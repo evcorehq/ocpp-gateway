@@ -67,17 +67,23 @@ const (
 )
 
 // shutdownTimeout bounds the stop: the listener's open requests and the
-// drain of the sockets (ADR 0030 section 8). readHeaderTimeout bounds how
-// long a station may take to send the HTTP headers of its WebSocket
+// drain of the sockets (ADR 0030 section 8). The queue can take 2 seconds more
+// to close, so the program stops within 10 seconds. readHeaderTimeout bounds
+// how long a station may take to send the HTTP headers of its WebSocket
 // handshake. The station server sets no ReadTimeout or WriteTimeout: they
 // would put a deadline on the connection and cut long-lived WebSockets.
 // net/http clears the read deadline once the headers are read. idleTimeout
 // bounds how long a connection stays open between two HTTP requests. It does
 // not reach a WebSocket.
+//
+// maxHeaderBytes bounds the headers of a handshake. The gateway passes the
+// Authorization header to the core through the queue, and a password has at
+// most 64 characters (OCPP 2.1 Part 2, A00.FR.205).
 const (
-	shutdownTimeout   = 10 * time.Second
+	shutdownTimeout   = 8 * time.Second
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = 10 * time.Second
+	maxHeaderBytes    = 16 << 10
 )
 
 func main() {
@@ -240,6 +246,7 @@ func serve(
 		Handler:           stations,
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 

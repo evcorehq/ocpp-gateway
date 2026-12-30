@@ -8,6 +8,20 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- A 2.1 station can send many SEND messages while its CALL waits (OCPP-J 2.1,
+  section 4.2.4). The relay has no limit for the number of frames that wait any
+  more. The limits of 2 MiB and 30 seconds stay, and each frame counts with 512
+  bytes more than its size.
+- A certificate file that the gateway could not read, for example because of its
+  permission, is read again at the next handshake. Before, the base certificate
+  stayed until the file changed.
+- The headers of a handshake can have at most 16 KiB. Before, a client without a
+  password could send 1 MiB.
+- The gateway stops within 10 seconds when the queue server does not answer.
+  Before, it could take twice as long.
+
 ### Build System
 
 - CI keeps the Go modules and the compiled code between runs, and skips its jobs
