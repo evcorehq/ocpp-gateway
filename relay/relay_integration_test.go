@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,10 @@ func redisServer(t *testing.T) string {
 	t.Helper()
 
 	if os.Getenv(redisRequire) == "" {
+		if runtime.GOOS == "windows" {
+			t.Skip("the image of the server needs Linux containers")
+		}
+
 		testcontainers.SkipIfProviderIsNotHealthy(t)
 	}
 
