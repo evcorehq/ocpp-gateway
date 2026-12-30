@@ -155,6 +155,25 @@ release() {
   [[ "${output}" == *"working tree is not clean"* ]]
 }
 
+@test "an untracked file stops the release" {
+  # make check would test the file, but the tag does not have it.
+  echo 'package demo' > untracked.go
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"working tree is not clean"* ]]
+  [ -z "$(git tag --list)" ]
+}
+
+@test "an ignored file does not stop the release" {
+  echo reports > .gitignore
+  git add .gitignore
+  git commit --quiet -m "chore: ignore the reports"
+  git push --quiet origin main
+  echo result > reports
+  release v1.2.0
+  [ "${status}" -eq 0 ]
+}
+
 @test "a branch other than main stops the release" {
   git checkout --quiet -b feature/x
   release v1.2.0
@@ -264,6 +283,97 @@ release() {
   [ -z "$(git -C "${ORIGIN}" tag --list)" ]
   run grep -q '^gh release create' "${LOG}"
   [ "${status}" -ne 0 ]
+}
+
+@test "a tag that origin refuses is removed, so the release can run again" {
+  printf '#!/usr/bin/env bash\nexit 1\n' > "${ORIGIN}/hooks/pre-receive"
+  chmod +x "${ORIGIN}/hooks/pre-receive"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"origin does not have the tag 'v1.2.0'"* ]]
+  [ -z "$(git tag --list)" ]
+  run grep -q '^gh release create' "${LOG}"
+  [ "${status}" -ne 0 ]
+
+  rm "${ORIGIN}/hooks/pre-receive"
+  release v1.2.0
+  [ "${status}" -eq 0 ]
+  [ "$(git -C "${ORIGIN}" cat-file -t v1.2.0)" = "tag" ]
+}
+
+@test "a tag stays when origin cannot say whether it has it" {
+  # The quality gates pass, and then origin is gone.
+  cat > "${FAKEBIN}/make" <<'EOF'
+#!/usr/bin/env bash
+git remote set-url origin "${STATE}/gone.git"
+EOF
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"cannot check whether origin has the tag 'v1.2.0'"* ]]
+  [ "$(git tag --list)" = "v1.2.0" ]
+}
+
+@test "a tag stays when origin has it although the push failed" {
+  # The push goes to two places: origin takes the tag, the other is gone.
+  git remote set-url --push origin "${ORIGIN}"
+  git remote set-url --push --add origin "${STATE}/gone.git"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
+  [ "$(git tag --list)" = "v1.2.0" ]
+  [ "$(git -C "${ORIGIN}" tag --list)" = "v1.2.0" ]
+}
+
+@test "a tag stays when only the push address of origin has it" {
+  # Origin is read from one repository and pushed to others.
+  git clone -q --bare "${ORIGIN}" "${STATE}/push.git"
+  git remote set-url --push origin "${STATE}/push.git"
+  git remote set-url --push --add origin "${STATE}/gone.git"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
+  [ "$(git tag --list)" = "v1.2.0" ]
+  [ "$(git -C "${STATE}/push.git" tag --list)" = "v1.2.0" ]
+}
+
+@test "a tag stays when one push address takes it and another refuses it" {
+  # The first address also hides its tags, so only the push can tell.
+  git clone -q --bare "${ORIGIN}" "${STATE}/push.git"
+  git -C "${STATE}/push.git" config uploadpack.hideRefs refs/tags
+  printf '#!/usr/bin/env bash\nexit 1\n' > "${ORIGIN}/hooks/pre-receive"
+  chmod +x "${ORIGIN}/hooks/pre-receive"
+  git remote set-url --push origin "${STATE}/push.git"
+  git remote set-url --push --add origin "${ORIGIN}"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
+  [ "$(git tag --list)" = "v1.2.0" ]
+  [ "$(git -C "${STATE}/push.git" tag --list)" = "v1.2.0" ]
+}
+
+@test "a tag stays when origin takes it and refuses another tag" {
+  # Git also pushes v1x2x0. As a pattern, v1.2.0 matches that name too.
+  git config push.followTags true
+  git tag -a v1x2x0 -m "Another tag"
+  printf '#!/usr/bin/env bash\n[[ "$1" != refs/tags/v1x2x0 ]]\n' > "${ORIGIN}/hooks/update"
+  chmod +x "${ORIGIN}/hooks/update"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"the push failed, but origin has the tag 'v1.2.0'"* ]]
+  [ -n "$(git tag --list v1.2.0)" ]
+  [ "$(git -C "${ORIGIN}" tag --list)" = "v1.2.0" ]
+}
+
+@test "a tag stays when a push address hides that it has it" {
+  # The push address has the tag already, and refuses every push to a tag.
+  git clone -q --bare "${ORIGIN}" "${STATE}/push.git"
+  git -C "${STATE}/push.git" tag v1.2.0
+  git -C "${STATE}/push.git" config receive.hideRefs refs/tags
+  git remote set-url --push origin "${STATE}/push.git"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"cannot check whether origin has the tag 'v1.2.0'"* ]]
+  [ "$(git tag --list)" = "v1.2.0" ]
 }
 
 @test "a release runs the quality gates, signs and pushes the tag, and publishes the notes" {

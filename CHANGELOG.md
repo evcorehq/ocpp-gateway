@@ -29,6 +29,11 @@ with the section names of Conventional Changelog. The project follows
   uses the base certificate. Before, the gateway read the files again and warned
   at each handshake.
 
+### Documentation
+
+- `CONTRIBUTING.md` says when the module path needs the major version, such as
+  `/v2`.
+
 ### Build System
 
 - `scripts/release.sh` stops when the Full tests workflow did not pass for the
@@ -48,6 +53,12 @@ with the section names of Conventional Changelog. The project follows
   at the end.
 - Update `ocppapi` to v0.9.0, and `ocppqueue`, `ocppsecurity` and `ocppws` to
   the main commits with the fixes of the engine audit.
+- `scripts/release.sh` also stops for an untracked file, and removes the local
+  tag when a hook or a rule declines it at every push address of origin, so the
+  release can run again.
+- `make api-diff`, the check for a breaking change in CI and the annotations of
+  CI handle a base without a `go.mod`, a long list of commits and a file name
+  with a comma.
 
 ## [v0.2.0] - 2026-12-28
 

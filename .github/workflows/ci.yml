@@ -188,7 +188,10 @@ jobs:
               declared=true
             fi
           done < <(git log --format='%s' "${base}..HEAD")
-          if git log --format='%B' "${base}..HEAD" | grep -q '^BREAKING CHANGE: '; then
+          # Not grep -q: it stops at the first match, git log then fails, and
+          # pipefail turns the match into a failure.
+          if git log --format='%B' "${base}..HEAD" \
+            | grep '^BREAKING CHANGE: ' >/dev/null; then
             declared=true
           fi
 
