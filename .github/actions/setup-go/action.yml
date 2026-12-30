@@ -1,0 +1,38 @@
+name: Set up Go with a cache
+description: >-
+  Installs Go and restores the modules and the compiled code of an earlier run.
+
+inputs:
+  job:
+    description: Name of the job. Each job compiles with other flags, so it has a cache of its own.
+    required: true
+  go-version:
+    description: Go version. Empty takes the version in go.mod.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ inputs.go-version }}
+        go-version-file: ${{ inputs.go-version == '' && 'go.mod' || '' }}
+        cache: false
+
+    - name: Read the week
+      id: week
+      shell: bash
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+    # A cache entry never changes, so a new week or a new dependency makes a
+    # new one, from the entry before. A pull request reads the entries of main.
+    # The job "Tested files" in ci.yml builds the same key.
+    - name: Restore the Go cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-${{ inputs.job }}-${{ steps.week.outputs.week }}-${{ hashFiles('go.mod', 'go.sum') }}
+        restore-keys: go-${{ inputs.job }}-

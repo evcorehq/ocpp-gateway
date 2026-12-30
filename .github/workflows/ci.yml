@@ -20,10 +20,54 @@ concurrency:
 permissions: {}
 
 jobs:
+  # A merge of an up-to-date pull request gives main the files that the pull
+  # request already tested. The other jobs then skip their work. They still run
+  # when main has no Go cache for this week or for the current dependencies,
+  # because pull requests read the cache of main.
+  tested:
+    name: Tested files
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.tested.outputs.skip }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for a pull request that passed with the same files
+        id: tested
+        env:
+          HASH: ${{ hashFiles('go.mod', 'go.sum') }}
+        run: |
+          set -euo pipefail
+          run_id="$(bash scripts/tested-run.sh)"
+          if [[ -z "${run_id}" ]]; then
+            echo "::notice::No pull request passed with these files."
+            exit 0
+          fi
+          for job in checks test lint; do
+            key="go-${job}-$(date -u +%G-%V)-${HASH}"
+            count="$(gh api "repos/{owner}/{repo}/actions/caches?key=${key}&ref=${GITHUB_REF}" --jq .total_count)"
+            if [[ "${count}" == 0 ]]; then
+              echo "::notice::main has no cache ${key}, so every job runs."
+              exit 0
+            fi
+          done
+          echo "::notice::Run ${run_id} passed with these files."
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+
   # The short checks share one runner, because each job waits for its own.
   # A failed check does not stop the ones after it.
   checks:
     name: Checks
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,10 +78,9 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: checks
 
       - name: Create reports directory
         run: mkdir -p reports
@@ -227,6 +270,8 @@ jobs:
 
   test:
     name: Test
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -237,16 +282,22 @@ jobs:
       # The latest stable release. The other CI jobs compile the module with
       # the minimum version in go.mod.
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
+          job: test
           go-version: stable
-          cache: false
 
       # Every level once, under -race, each package held to its coverage
       # floor (docs/testing.md section 8). Integration tests need Docker,
       # which the runner has. The profile goes to reports/coverage.out.
       - name: Run every test level with coverage
         run: make test-coverage
+
+      # Known vulnerabilities also depend on the standard library, so this runs
+      # with the latest stable Go. The Security workflow repeats it every week.
+      - name: Run govulncheck
+        if: ${{ !cancelled() }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest -test ./...
 
       - name: Coverage summary
         run: go tool cover -func=reports/coverage.out
@@ -266,6 +317,8 @@ jobs:
 
   golangci-lint:
     name: golangci-lint
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -274,10 +327,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: lint
 
       - name: Create reports directory
         run: mkdir -p reports

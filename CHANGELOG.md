@@ -8,6 +8,13 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI keeps the Go modules and the compiled code between runs, and skips its jobs
+  on `main` when a pull request passed with the same files.
+- `govulncheck` runs in the Test job of a pull request. The Security workflow
+  runs every Sunday only.
+
 ## [v0.3.0] - 2026-12-30
 
 ### Features
