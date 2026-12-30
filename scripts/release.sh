@@ -118,7 +118,10 @@ if ! report="$(git push --porcelain origin "refs/tags/${tag}")"; then
   # stop the next run. After any other answer, or none, origin may have the tag.
   ref=$'\t'"refs/tags/${tag}:refs/tags/${tag}"$'\t'
   addresses="$(git remote get-url --push --all origin | wc -l)"
-  declined="$(grep -c "^!${ref}\[remote rejected\] (.*declined" <<<"${report}" || true)"
+  declined="$(awk -F '\t' -v ref="refs/tags/${tag}:refs/tags/${tag}" '
+    $1 == "!" && $2 == ref && $3 ~ /^\[remote rejected\] \(.*declined/ { count++ }
+    END { print count + 0 }
+  ' <<<"${report}")"
   if ((declined == addresses)); then
     git tag -d "${tag}" >/dev/null
     echo "origin does not have the tag '${tag}'; removed the local tag" >&2
