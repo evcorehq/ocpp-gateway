@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.17
 	github.com/evcorehq/ocppapi v0.10.0
 	github.com/evcorehq/ocppqueue v0.1.2-0.20261230212014-bd7bcd18b03c
-	github.com/evcorehq/ocppsecurity v0.2.2-0.20261230205853-ebb1da2626bd
+	github.com/evcorehq/ocppsecurity v0.2.2-0.20261230215251-29a57f1beea8
 	github.com/evcorehq/ocppws v0.3.1
 	github.com/testcontainers/testcontainers-go v0.45.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1

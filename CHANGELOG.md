@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### BREAKING CHANGES
+
+- The gateway does not start with a certificate without an organizationName
+  (OCPP 1.6 Security Whitepaper, A00.FR.509; OCPP 2.0.1 and 2.1, A00.FR.509). A
+  domain-validated certificate, for example from Let's Encrypt, has none.
+
 ### Bug Fixes
 
 - A 2.1 station can send many SEND messages while its CALL waits (OCPP-J 2.1,
