@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-30
+
 ### Features
 
 - The gateway id defaults to the host name with the address of the listener, for
