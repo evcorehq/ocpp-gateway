@@ -3,16 +3,16 @@ set -euo pipefail
 
 level="${1:-error}"
 
-# The replacements have no quotes: bash 3.2 of macOS would keep them.
+# A line has no line break, so there is none to replace. The replacements have no quotes: bash 3.2 of macOS would keep them.
 encode() {
   local value="$1"
   value="${value//'%'/%25}"
-  value="${value//$'\n'/%0A}"
   value="${value//$'\r'/%0D}"
   printf '%s' "${value}"
 }
 
-while IFS= read -r raw; do
+# read fails for a last line without a line break, but it still fills raw.
+while IFS= read -r raw || [[ -n "${raw}" ]]; do
   if [[ -z "${raw}" ]]; then
     continue
   fi

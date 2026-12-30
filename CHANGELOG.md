@@ -23,6 +23,8 @@ with the section names of Conventional Changelog. The project follows
 - `make test-fuzz` fails when a package does not compile. Before, it left out the
   fuzz targets of that package and passed.
 - CI also shows the compile errors of `go vet` at their line in the pull request.
+- CI shows the last diagnostic of a tool also when its output has no line break
+  at the end.
 
 ## [v0.2.0] - 2026-12-28
 

@@ -45,6 +45,13 @@ setup() {
   [ "${lines[1]}" = "::error file=b.go,line=2::two" ]
 }
 
+@test "a last line without a line break becomes an annotation" {
+  run bash "${SCRIPT}" error < <(printf 'a.go:1:1: one\nb.go:2: two')
+  [ "${status}" -eq 0 ]
+  [ "${#lines[@]}" -eq 2 ]
+  [ "${lines[1]}" = "::error file=b.go,line=2::two" ]
+}
+
 @test "no input prints nothing" {
   run bash "${SCRIPT}" error </dev/null
   [ "${status}" -eq 0 ]
