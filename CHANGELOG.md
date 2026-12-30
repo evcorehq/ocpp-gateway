@@ -53,8 +53,8 @@ with the section names of Conventional Changelog. The project follows
 - CI also shows the compile errors of `go vet` at their line in the pull request.
 - CI shows the last diagnostic of a tool also when its output has no line break
   at the end.
-- Update `ocppapi` to v0.9.0, and `ocppqueue`, `ocppsecurity` and `ocppws` to
-  the main commits with the fixes of the engine audit.
+- Update `ocppapi` to v0.10.0, `ocppqueue` to v0.1.1, `ocppsecurity` to v0.2.1
+  and `ocppws` to v0.3.1.
 - `scripts/release.sh` also stops for an untracked file, and removes the local
   tag when a hook or a rule declines it at every push address of origin, so the
   release can run again.
