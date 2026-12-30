@@ -100,7 +100,8 @@ name outside the domain belongs to the operator `default`. Each operator needs
 a certificate for its exact host name, because a station refuses a wildcard
 certificate (A00.FR.412). Put it in `OCPP_TLS_CERT_DIR`. The gateway reads a
 new or changed file at the next connection, without a restart. When it cannot
-use a file, it logs a warning and keeps the last good certificate.
+use a file, it logs a warning and keeps the last good certificate of that host
+name. Without one, the stations get the certificate of `OCPP_TLS_CERT_FILE`.
 
 One gateway serves one port, plain or TLS. For stations on security profile 0
 or 1 next to stations on profile 2, run two gateways on the same queue server.

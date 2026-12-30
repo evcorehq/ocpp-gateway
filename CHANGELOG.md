@@ -12,7 +12,10 @@ with the section names of Conventional Changelog. The project follows
 
 - The gateway does not start with a certificate without an organizationName
   (OCPP 1.6 Security Whitepaper, A00.FR.509; OCPP 2.0.1 and 2.1, A00.FR.509). A
-  domain-validated certificate, for example from Let's Encrypt, has none.
+  domain-validated certificate, for example from Let's Encrypt, has none. It
+  does not use such a certificate in `OCPP_TLS_CERT_DIR` either: it logs a
+  warning, and the stations of that host name get the certificate of
+  `OCPP_TLS_CERT_FILE`. Replace these certificates before you upgrade.
 
 ### Bug Fixes
 
