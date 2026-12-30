@@ -87,10 +87,11 @@ setting is wrong, and lists every wrong setting at once.
 With TLS on, the gateway accepts TLS 1.2 and later with the cipher suites of
 the OCPP 1.6 Security Whitepaper (A00.FR.317). To serve every station, put an
 RSA and an ECDSA certificate in the same file. Each one needs the FQDN of the
-CSMS as its commonName (A00.FR.510). The gateway refuses to start with a
-certificate that breaks a rule. The whitepaper also asks for an
-organizationName (A00.FR.509). The gateway accepts a certificate without one,
-because many public CAs do not add it.
+CSMS as its commonName (A00.FR.510) and the name of the CSMS operator as its
+organizationName (A00.FR.509). The gateway refuses to start with a certificate
+that breaks a rule. A domain-validated certificate, for example from Let's
+Encrypt, has no organizationName. Use an organization-validated one, or one of
+your own CA.
 
 Several operators can share one engine (ADR 0040 of `evcorehq/ocpp`). With
 `OCPP_STATION_DOMAIN=example.com`, the stations of the operator with the slug
