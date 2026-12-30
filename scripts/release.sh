@@ -30,7 +30,10 @@ if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 2
 fi
 
-if ! git diff --quiet || ! git diff --cached --quiet; then
+# An untracked file counts too: make check would test it, but the tag would not
+# have it.
+changes="$(git status --porcelain --untracked-files=all)"
+if [[ -n "${changes}" ]]; then
   echo "working tree is not clean; commit or stash changes first" >&2
   exit 1
 fi
@@ -108,7 +111,39 @@ echo "creating signed tag '${tag}'..." >&2
 git tag -s "${tag}" -m "${tag_message}"
 
 echo "pushing tag '${tag}'..." >&2
-git push origin "${tag}"
+if ! git push origin "refs/tags/${tag}"; then
+  # Without the tag on origin nothing is released, so remove the local tag: it
+  # would stop the next run. Ask the addresses that the push went to; they can
+  # differ from the one that fetch uses. ls-remote compares the end of a name,
+  # so look for the full name in its answer.
+  push_urls="$(git remote get-url --push --all origin)"
+  on_origin=no
+  while IFS= read -r url; do
+    if ! refs="$(git ls-remote "${url}" "refs/tags/${tag}")"; then
+      on_origin=unknown
+    elif [[ "${refs}"$'\n' == *$'\t'"refs/tags/${tag}"$'\n'* ]]; then
+      on_origin=yes
+      break
+    fi
+  done <<<"${push_urls}"
+
+  case "${on_origin}" in
+    no)
+      git tag -d "${tag}" >/dev/null
+      echo "origin does not have the tag '${tag}'; removed the local tag" >&2
+      echo "fix the push, then run this script again" >&2
+      ;;
+    yes)
+      echo "the push failed, but origin has the tag '${tag}'; kept the local tag" >&2
+      echo "check the Release workflow: the tag starts it" >&2
+      ;;
+    *)
+      echo "cannot check whether origin has the tag '${tag}'" >&2
+      echo "if it does not, run: git tag -d ${tag}" >&2
+      ;;
+  esac
+  exit 1
+fi
 
 # The tag push starts the Release workflow, which also creates the release.
 # Whichever runs first creates it; the other leaves it as it is.

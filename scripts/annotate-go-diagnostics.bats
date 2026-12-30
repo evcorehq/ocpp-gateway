@@ -82,6 +82,15 @@ setup() {
   [ "${output}" = "::error file=a.go,line=1,col=1::bad%0D" ]
 }
 
+@test "a comma in the file name is encoded, and one in the message is not" {
+  run bash "${SCRIPT}" error <<<"a,b.go:1:2: one, two"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "::error file=a%2Cb.go,line=1,col=2::one, two" ]
+  run bash "${SCRIPT}" error <<<"a,b.go:1: one, two"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "::error file=a%2Cb.go,line=1::one, two" ]
+}
+
 @test "a colon later in the message stays in the message" {
   run bash "${SCRIPT}" error <<<"a.go:3:7: got: want"
   [ "${status}" -eq 0 ]
