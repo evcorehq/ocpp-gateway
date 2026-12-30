@@ -27,6 +27,8 @@ import (
 )
 
 const (
+	// longHeader is more than maxHeaderBytes and the 4 KiB that net/http adds.
+	longHeader   = 2 * maxHeaderBytes
 	testQueueURL = "redis://localhost:6379/0"
 	testCertFile = "../../testdata/cert.pem"
 	testKeyFile  = "../../testdata/key.pem"
@@ -497,6 +499,43 @@ func TestRun_ClosesAnIdleConnection(t *testing.T) {
 	answer, err := io.ReadAll(conn)
 	if err != nil || !strings.Contains(string(answer), "426") {
 		t.Errorf("answer %q and error %v, want 426 and a close", answer, err)
+	}
+
+	running.stopAndCheck(t)
+}
+
+// The gateway refuses a handshake whose headers are far longer than a password
+// can be. Nothing of it goes on the queue.
+func TestRun_RefusesLongHeaders(t *testing.T) {
+	t.Parallel()
+
+	running := start(t, map[string]string{
+		ocppgateway.EnvQueueURL:             testQueueURL,
+		ocppgateway.EnvStationListenAddress: loopback,
+		ocppgateway.EnvGatewayID:            testGatewayID,
+	})
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodGet, "http://"+running.addr.String()+"/CP1",
+		http.NoBody,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request.Header.Set(
+		"Authorization", "Basic "+strings.Repeat("A", longHeader),
+	)
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	if response.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
+		t.Errorf("status %d, want 431", response.StatusCode)
 	}
 
 	running.stopAndCheck(t)

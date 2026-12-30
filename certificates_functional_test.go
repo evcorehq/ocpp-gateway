@@ -255,6 +255,41 @@ func TestCertificateDir_HalfAPair(t *testing.T) {
 	}
 }
 
+// The gateway may not read a key file at first. The correction of the
+// permission does not change the time or the size of the file, but the next
+// handshake uses the certificate.
+func TestCertificateDir_PermissionCorrected(t *testing.T) {
+	t.Parallel()
+
+	const nobody = 0
+
+	folder := newCertFolder(t)
+	files := certificate(t, hostA, firstSerial)
+	folder.write(t, hostA+certExtension, files.chain)
+	folder.write(t, hostA+keyExtension, files.key)
+
+	key := filepath.Join(folder.path, hostA+keyExtension)
+
+	err := os.Chmod(key, nobody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = os.ReadFile(key) //nolint:gosec // The test wrote the file.
+	if err == nil {
+		t.Skip("this user can read every file")
+	}
+
+	folder.wantServed(t, hostA, baseHost, firstSerial)
+
+	err = os.Chmod(key, ownerOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	folder.wantServed(t, hostA, hostA, firstSerial)
+}
+
 // The rules for the client certificates do not depend on the host name.
 func TestCertificateDir_KeepsTheStationCAs(t *testing.T) {
 	t.Parallel()

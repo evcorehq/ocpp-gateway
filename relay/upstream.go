@@ -19,11 +19,14 @@ const (
 	// holdAge: at that age the station's own CALL has timed out (EVerest:
 	// 30 seconds), and the station is better off offline.
 	holdAge = 30 * time.Second
-	// holdFrames: a station has one CALL in flight (OCPP-J 1.6 section
-	// 4.1.1), so a conforming station stays far below it.
-	holdFrames = 16
-	// holdBytes: two frames of the 1 MiB ocppws read limit.
+	// holdBytes: two frames of the 1 MiB ocppws read limit. There is no limit
+	// for the number of frames: a station has one CALL in flight, but it can
+	// send any number of SEND messages behind it (OCPP 2.1 Part 4, section
+	// 4.1.1).
 	holdBytes = 2 << 20
+	// frameCost counts for each frame next to its size, because a short frame
+	// uses memory too.
+	frameCost = 512
 	// beatEvery: one small write per node every 10 seconds. beatLimit:
 	// the node closes its sockets after 20 seconds without a beat, before
 	// the core closes their links at 30, so no frame of a closed link can
@@ -57,7 +60,6 @@ type limits struct {
 	write      time.Duration
 	watchEvery time.Duration
 	bytes      int64
-	frames     int
 }
 
 // defaultLimits returns the limits of ADR 0030.
@@ -70,7 +72,6 @@ func defaultLimits() limits {
 		write:      writeLimit,
 		watchEvery: watchEvery,
 		bytes:      holdBytes,
-		frames:     holdFrames,
 	}
 }
 

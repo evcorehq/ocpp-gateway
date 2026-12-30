@@ -975,7 +975,7 @@ func TestRecovery_queueDropKeepsOrder(t *testing.T) {
 
 // While the queue is down, the socket closes with 1011 "core unavailable"
 // once the oldest waiting frame reaches the age limit or the frames reach
-// the count limit. Closed follows the frames when the queue is back (ADR
+// the size limit. Closed follows the frames when the queue is back (ADR
 // 0030 section 2).
 func TestRecovery_queueDropPastLimitCloses(t *testing.T) {
 	t.Parallel()
@@ -984,7 +984,7 @@ func TestRecovery_queueDropPastLimitCloses(t *testing.T) {
 		"age": func(r *relay.Relay) {
 			relay.Shorten(r, shortAge, longAge, manyFrames)
 		},
-		"frames": func(r *relay.Relay) {
+		"size": func(r *relay.Relay) {
 			relay.Shorten(r, longAge, longAge, threeFrames)
 		},
 	} {

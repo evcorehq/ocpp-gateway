@@ -33,7 +33,7 @@ queue server. The gateway uses no database.
 | Sends Connect with the handshake facts, then completes or refuses the upgrade as the core answers | Decide whether a station may connect: the core, with `ocppsecurity` |
 | Moves each text frame to the core (Frame) and back (Send), raw | Know which stations exist or pick the version engine: `evcorehq/ocpp` |
 | Reports a closed socket (Closed) and closes one on request (Close) | Define the gateway contract: `ocppapi` |
-| Drains before it stops: takes no new station and closes its sockets a few at a time | Hold any OCPP session state |
+| Drains before it stops: takes no new station and closes all its sockets at once | Hold any OCPP session state |
 
 `ocpp-gateway` is one piece of the evcore OCPP engine. Every piece can be used
 alone, by any project.
@@ -118,9 +118,9 @@ does not answer adds up to 3 seconds.
 
 While the core is away, every socket stays open: the frames of a station
 wait in the queue, or in memory while the queue itself is down, and go out
-in order when it is back. A socket closes with `1011` only past 30 seconds,
-16 frames or 2 MiB (ADR 0030 section 2). A frame counts until the core says that
-it is done with it (FrameHandled).
+in order when it is back. A socket closes with `1011` only past 30 seconds or
+2 MiB (ADR 0030 section 2). A frame counts until the core says that it is done
+with it (FrameHandled), with 512 bytes more than its size.
 
 A station that takes no data for 30 seconds is closed with `1011` too. Before that,
 its frames and the Close of the core wait.

@@ -14,20 +14,24 @@ func testConnection() *connection {
 	return newConnection("default", "CP001", "id", "gateway-1", "boot")
 }
 
-// The limits of ADR 0030 section 2: 16 frames, 2 MiB and 30 seconds.
+// The limits of ADR 0030 section 2: 2 MiB and 30 seconds. A 2.1 station can
+// send many SEND messages while its CALL waits, so their number has no limit of
+// its own.
 func TestConnection_over(t *testing.T) {
 	t.Parallel()
 
 	const (
-		halfOfTheBytes = 1 << 20
-		allButOne      = holdFrames - one
+		halfOfTheBytes = 1<<20 - frameCost
+		streams        = 1000
+		streamSize     = 200
+		mostFrames     = holdBytes / frameCost
 		almostTooLong  = holdAge - time.Second
 	)
 
 	for _, test := range []overCase{
 		{"nothing waits", none, none, holdAge, false},
-		{"15 frames", allButOne, one, none, false},
-		{"16 frames", holdFrames, one, none, true},
+		{"1000 SENDs", streams, streamSize, none, false},
+		{"4096 empty frames", mostFrames, none, none, true},
 		{"1 MiB", one, halfOfTheBytes, none, false},
 		{"2 MiB", one + one, halfOfTheBytes, none, true},
 		{"29 seconds", one, one, almostTooLong, false},
@@ -53,7 +57,11 @@ func checkOver(t *testing.T, test overCase) {
 	t.Helper()
 
 	conn := testConnection()
+	last := uint64(none)
+
 	for range test.frames {
+		last++
+
 		conn.frame(make([]byte, test.size))
 	}
 
@@ -62,7 +70,7 @@ func checkOver(t *testing.T, test overCase) {
 		t.Errorf("over = %t, want %t", got, test.want)
 	}
 
-	conn.handled(uint64(holdFrames))
+	conn.handled(last)
 
 	if conn.waitingBytes != none || conn.over(defaultLimits(), now) {
 		t.Error("frames that the core handled still count")

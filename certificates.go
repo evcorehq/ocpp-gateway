@@ -138,6 +138,16 @@ func (d *certificateDir) current(
 		d.warn(hello, host, err)
 	}
 
+	// The gateway could not open a file that is there, for example because of
+	// its permission. The correction does not change the state of the file, so
+	// the next handshake tries again.
+	if _, unread := errors.AsType[*fs.PathError](err); unread &&
+		!errors.Is(err, fs.ErrNotExist) {
+		var unknown hostFiles
+
+		known.files = unknown
+	}
+
 	// Without an error the new certificate is in use. When one of the two files
 	// is gone or not there yet, the host has none.
 	if err == nil || errors.Is(err, fs.ErrNotExist) {

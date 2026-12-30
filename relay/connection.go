@@ -43,7 +43,8 @@ type outgoing struct {
 type waitingFrame struct {
 	at     time.Time
 	number uint64
-	size   int64
+	// size is the length of the frame and frameCost.
+	size int64
 }
 
 // connection is one station socket, from its upgrade request to its close.
@@ -175,12 +176,13 @@ func (c *connection) frame(data []byte) *gateway.Frame {
 	defer c.mu.Unlock()
 
 	now := time.Now()
+	size := int64(len(data)) + frameCost
 
 	c.frames++
 	c.waiting = append(c.waiting, waitingFrame{
-		at: now, number: c.frames, size: int64(len(data)),
+		at: now, number: c.frames, size: size,
 	})
-	c.waitingBytes += int64(len(data))
+	c.waitingBytes += size
 
 	// The receive time is the time of the frame for the core, also when it
 	// waited in the queue (ocppapi Frame.received_at).
@@ -261,8 +263,7 @@ func (c *connection) ending() bool {
 }
 
 // over reports whether the frames that the core is not done with reach a
-// limit of ADR 0030 section 2 at now: their count, their size or the age of
-// the oldest.
+// limit of ADR 0030 section 2 at now: their size or the age of the oldest.
 func (c *connection) over(bounds limits, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -271,8 +272,7 @@ func (c *connection) over(bounds limits, now time.Time) bool {
 		return false
 	}
 
-	return len(c.waiting) >= bounds.frames ||
-		c.waitingBytes >= bounds.bytes ||
+	return c.waitingBytes >= bounds.bytes ||
 		now.Sub(c.waiting[first].at) >= bounds.age
 }
 

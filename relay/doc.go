@@ -53,8 +53,9 @@
 // limits:
 //
 //   - the oldest is 30 seconds old: the station's own CALL has timed out;
-//   - 16 frames wait: a station has one CALL in flight;
-//   - 2 MiB wait: two frames of the largest size.
+//   - 2 MiB wait: two frames of the largest size. Each frame counts with 512
+//     bytes more than its size. The number of frames has no limit of its own,
+//     because a 2.1 station can send SEND messages while its CALL waits.
 //
 // Each Frame has a number, and the core ends it with FrameHandled. So the relay
 // counts these frames without a question to the queue.
