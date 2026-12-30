@@ -1,0 +1,18 @@
+name: Strict
+
+# Runs the strictness suite of ocpp-conformance on each pull request: rules of
+# the OCPP spec against the real engine, built with this change. A stable rule
+# is locked. When one fails, correct the code, not the rule:
+# https://github.com/evcorehq/ocpp-conformance/blob/main/docs/strict.md
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine
+    uses: evcorehq/ocpp-conformance/.github/workflows/strict.yml@main
