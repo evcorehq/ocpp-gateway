@@ -119,7 +119,10 @@ if ! git push origin "refs/tags/${tag}"; then
   push_urls="$(git remote get-url --push --all origin)"
   on_origin=no
   while IFS= read -r url; do
-    if ! refs="$(git ls-remote "${url}" "refs/tags/${tag}")"; then
+    # The push used this address as it is. ls-remote can read it as the name of
+    # a remote, or rewrite it with an insteadOf rule, and ask another repository.
+    if [[ "$(git ls-remote --get-url "${url}")" != "${url}" ]] ||
+      ! refs="$(git ls-remote "${url}" "refs/tags/${tag}")"; then
       on_origin=unknown
     elif [[ "${refs}"$'\n' == *$'\t'"refs/tags/${tag}"$'\n'* ]]; then
       on_origin=yes
