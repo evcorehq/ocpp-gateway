@@ -41,6 +41,12 @@ with the section names of Conventional Changelog. The project follows
 - The gateway stops within 10 seconds when the queue server or the collector of
   the telemetry does not answer. Before, it could take twice as long.
 
+### Tests
+
+- The test of a drain that ends with its context holds the connection open until
+  `Drain` has returned. Before, the connection could end first, and the test
+  failed at random.
+
 ### Build System
 
 - Each pull request runs the strictness suite of `ocpp-conformance`: rules of the
