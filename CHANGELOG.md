@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- With the Redis driver, the time to take a message no longer grows with the
+  number of messages in work.
+
 ## [v0.4.0] - 2026-12-31
 
 ### ⚠ BREAKING CHANGES
