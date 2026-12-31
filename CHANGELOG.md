@@ -43,6 +43,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- The test of a drain that ends with its context holds the `Closed` message of
+  the connection until `Drain` has returned. Before, that message could go out
+  first, and the test failed at random.
 - Each pull request runs the strictness suite of `ocpp-conformance`: rules of the
   OCPP spec against the real engine, built with the change. `AGENTS.md` says what
   to do when a rule fails.
