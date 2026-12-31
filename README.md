@@ -90,8 +90,8 @@ RSA and an ECDSA certificate in the same file. Each one needs the FQDN of the
 CSMS as its commonName (A00.FR.510) and the name of the CSMS operator as its
 organizationName (A00.FR.509). The gateway refuses to start with a certificate
 that breaks a rule. A domain-validated certificate, for example from Let's
-Encrypt, has no organizationName. Use an organization-validated one, or one of
-your own CA.
+Encrypt, has no organizationName. Use an organization-validated one, or
+[make one with a CA of your own](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md).
 
 Several operators can share one engine (ADR 0040 of `evcorehq/ocpp`). With
 `OCPP_STATION_DOMAIN=example.com`, the stations of the operator with the slug
