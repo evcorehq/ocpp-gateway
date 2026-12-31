@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -253,6 +254,35 @@ func TestRevocations_RefuseARevokedCertificate(t *testing.T) {
 	if err != nil {
 		t.Errorf("another certificate is revoked: %v", err)
 	}
+}
+
+// Stations that connect at the same moment read one new file.
+func TestRevocations_ManyStations(t *testing.T) {
+	t.Parallel()
+
+	const stations = 20
+
+	authority := newStationCA(t)
+	station := authority.station(t)
+	authority.publish(t, authority.list(t, time.Hour, stationSerial))
+
+	start := make(chan struct{})
+
+	var group sync.WaitGroup
+
+	for range stations {
+		group.Go(func() {
+			<-start
+
+			err := authority.connect(t, station)
+			if !refused(err) {
+				t.Errorf("a revoked certificate: %v, want a refusal", err)
+			}
+		})
+	}
+
+	close(start)
+	group.Wait()
 }
 
 // Without a current list, the gateway cannot verify the certificate.
