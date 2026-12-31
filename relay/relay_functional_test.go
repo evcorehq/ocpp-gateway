@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -94,11 +95,16 @@ type flakyQueue struct {
 	failAcks atomic.Int32
 	// lostReply makes the next Publish store its message and fail.
 	lostReply atomic.Bool
+	// gate holds every Publish while the test has it locked.
+	gate sync.RWMutex
 }
 
 func (e *flakyQueue) Publish(
 	ctx context.Context, destination string, msg ocppqueue.Message,
 ) error {
+	e.gate.RLock()
+	defer e.gate.RUnlock()
+
 	if e.down.Load() {
 		return errQueueDown
 	}
@@ -182,6 +188,7 @@ func startRelay(
 		down:      atomic.Bool{},
 		failAcks:  atomic.Int32{},
 		lostReply: atomic.Bool{},
+		gate:      sync.RWMutex{},
 	}
 	errs := make(chan error, errorBuffer)
 	record := newRecorder()
@@ -1207,14 +1214,20 @@ func TestDrainStopsWithItsContext(t *testing.T) {
 
 	link := newHarness(t, nil)
 
-	// The core never answers, so the request stays open past ctx.
 	dialed := link.dial(stationPath, nil, ocpp16)
 	link.fromGateway(t)
+
+	// The connection ends when its Closed is published. The gate holds that
+	// message until Drain has returned, so only ctx can end Drain.
+	link.end.gate.Lock()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	err := link.relay.Drain(ctx)
+
+	link.end.gate.Unlock()
+
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Drain() = %v, want context.Canceled", err)
 	}
