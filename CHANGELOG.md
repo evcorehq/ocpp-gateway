@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-31
+
 ### ⚠ BREAKING CHANGES
 
 - The gateway does not start with a certificate without an organizationName
