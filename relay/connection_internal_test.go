@@ -3,6 +3,9 @@
 package relay
 
 import (
+	"context"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,8 +13,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+const gatewayID = "gateway-1"
+
 func testConnection() *connection {
-	return newConnection("default", "CP001", "id", "gateway-1", "boot")
+	return newConnection("default", "CP001", "id", gatewayID, "boot")
 }
 
 // The limits of ADR 0030 section 2: 2 MiB and 30 seconds. A 2.1 station can
@@ -112,7 +117,7 @@ func TestRelay_addWhileItDrains(t *testing.T) {
 	t.Parallel()
 
 	//nolint:exhaustruct_v5 // The defaults are good.
-	target := New(nil, "gateway-1", Options{})
+	target := New(nil, gatewayID, Options{})
 
 	early := testConnection()
 	target.add(early)
@@ -131,5 +136,66 @@ func TestRelay_addWhileItDrains(t *testing.T) {
 
 	if late.closeCode != codeGoingAway {
 		t.Errorf("close code = %d, want %d", late.closeCode, codeGoingAway)
+	}
+}
+
+// Stations connect while the relay drains. Each one that the relay took closes
+// with 1001, and the drain ends.
+func TestRelay_addAndDrain(t *testing.T) {
+	t.Parallel()
+
+	const stations = 50
+
+	ctx, cancel := context.WithTimeout(t.Context(), holdAge)
+	defer cancel()
+
+	//nolint:exhaustruct_v5 // The defaults are good.
+	target := New(nil, gatewayID, Options{})
+	start := make(chan struct{})
+
+	var group sync.WaitGroup
+
+	for number := range stations {
+		group.Go(func() {
+			<-start
+
+			conn := newConnection(
+				"default", "CP001", strconv.Itoa(number), gatewayID, "boot",
+			)
+
+			if target.begin() {
+				defer target.end()
+
+				target.add(conn)
+				waitGoingAway(ctx, t, conn)
+			}
+		})
+	}
+
+	group.Go(func() {
+		<-start
+
+		err := target.Drain(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+	})
+
+	close(start)
+	group.Wait()
+}
+
+// waitGoingAway waits until conn closes with 1001.
+func waitGoingAway(ctx context.Context, t *testing.T, conn *connection) {
+	t.Helper()
+
+	for code := noCode; code != codeGoingAway; code, _ = conn.closeStatus(nil) {
+		if ctx.Err() != nil {
+			t.Error("the station stays connected")
+
+			return
+		}
+
+		time.Sleep(time.Millisecond)
 	}
 }
