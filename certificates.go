@@ -204,6 +204,7 @@ func (d *certificateDir) load(host string) (*tls.Config, error) {
 
 	config.ClientCAs = d.base.ClientCAs
 	config.ClientAuth = d.base.ClientAuth
+	config.VerifyConnection = d.base.VerifyConnection
 
 	return config, nil
 }

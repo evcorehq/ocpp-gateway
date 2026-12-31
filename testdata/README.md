@@ -25,3 +25,17 @@ rm -f cert.pem key.pem
 make_pair ec -pkeyopt ec_paramgen_curve:prime256v1
 make_pair rsa:2048
 ```
+
+`crl.pem` is an empty certificate revocation list of a CA that no test uses,
+for the tests that only load the settings. Made with `ca.key` and `ca.crt` of a
+CA with the key usage `keyCertSign,cRLSign`:
+
+```sh
+touch index
+echo 01 > crlnumber
+printf '[ca]\ndefault_ca=d\n[d]\ndatabase=index\ncrlnumber=crlnumber\n' \
+  > ca.cnf
+echo 'default_md=sha256' >> ca.cnf
+openssl ca -config ca.cnf -gencrl -keyfile ca.key -cert ca.crt \
+  -crldays 36500 -out crl.pem
+```

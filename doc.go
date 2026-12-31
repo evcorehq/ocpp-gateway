@@ -27,6 +27,7 @@
 //	OCPP_TLS_CERT_DIR            Folder with a certificate per host name.
 //	OCPP_STATION_DOMAIN          Domain whose subdomains are the operators.
 //	OCPP_STATION_CA_FILE         PEM bundle of trusted station CAs.
+//	OCPP_STATION_CRL_FILE        PEM revocation lists of these CAs.
 //	OCPP_LOG_LEVEL               debug, info, warn or error. Default info.
 //	OCPP_TELEMETRY_ENDPOINT      Base URL of an OTLP/HTTP collector. Optional.
 //

@@ -313,6 +313,10 @@ func TestCertificateDir_KeepsTheStationCAs(t *testing.T) {
 		!config.ClientCAs.Equal(folder.config.ClientCAs) {
 		t.Error("the certificate of a host name changes the station CAs")
 	}
+
+	if config.VerifyConnection == nil {
+		t.Error("the certificate of a host name drops the revocation lists")
+	}
 }
 
 func TestCertificateDir_Missing(t *testing.T) {

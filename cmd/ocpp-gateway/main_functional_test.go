@@ -31,6 +31,7 @@ const (
 	longHeader   = 2 * maxHeaderBytes
 	testQueueURL = "redis://localhost:6379/0"
 	testCertFile = "../../testdata/cert.pem"
+	testCRLFile  = "../../testdata/crl.pem"
 	testKeyFile  = "../../testdata/key.pem"
 	network      = "tcp"
 	loopback     = "127.0.0.1:0"
@@ -402,6 +403,7 @@ func TestRun_TLSListener(t *testing.T) {
 		ocppgateway.EnvTLSCertFile:          testCertFile,
 		ocppgateway.EnvTLSKeyFile:           testKeyFile,
 		ocppgateway.EnvStationCAFile:        testCertFile,
+		ocppgateway.EnvStationCRLFile:       testCRLFile,
 	})
 
 	conn, connect := running.connectStation(t, tlsClient(t),

@@ -348,10 +348,15 @@ func (r *Relay) end() {
 	}
 }
 
-// add registers conn.
+// add registers conn. A drain that began after the request came in did not see
+// it, so its socket closes with the close code of the drain.
 func (r *Relay) add(conn *connection) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	if r.draining {
+		conn.setCloseStatus(codeGoingAway, reasonGatewayStops)
+	}
 
 	r.conns[conn.id] = conn
 }
