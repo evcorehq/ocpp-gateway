@@ -25,6 +25,7 @@ const (
 	EnvTLSCertDir           = "OCPP_TLS_CERT_DIR"
 	EnvStationDomain        = "OCPP_STATION_DOMAIN"
 	EnvStationCAFile        = "OCPP_STATION_CA_FILE"
+	EnvStationCRLFile       = "OCPP_STATION_CRL_FILE"
 	EnvLogLevel             = "OCPP_LOG_LEVEL"
 	EnvTelemetryEndpoint    = "OCPP_TELEMETRY_ENDPOINT"
 )
@@ -90,8 +91,14 @@ type Settings struct {
 
 	// StationCAFile names a PEM bundle of trusted CA certificates for
 	// station client certificates (security profile 3). It may hold more
-	// than one CA. It needs TLSCertFile and TLSKeyFile.
+	// than one CA. It needs TLSCertFile, TLSKeyFile and StationCRLFile.
 	StationCAFile string
+
+	// StationCRLFile names a PEM file with the certificate revocation lists
+	// of these CAs, and of each intermediate CA. The gateway refuses a station
+	// certificate that its CA revoked, or for which the file has no current
+	// list (OCPP 2.0.1 and 2.1, A00.FR.705). It needs StationCAFile.
+	StationCRLFile string
 
 	// LogLevel is the lowest level the gateway logs.
 	LogLevel slog.Level
@@ -121,6 +128,7 @@ func LoadSettings(getenv func(string) string) (Settings, error) {
 		TLSCertDir:           load.value(EnvTLSCertDir),
 		StationDomain:        load.stationDomain(),
 		StationCAFile:        load.value(EnvStationCAFile),
+		StationCRLFile:       load.value(EnvStationCRLFile),
 		LogLevel:             load.logLevel(),
 	}
 
@@ -243,6 +251,11 @@ func (l *loader) checkTLS(settings Settings) {
 		l.failf(EnvTLSCertFile, "must be set together with %s", EnvTLSKeyFile)
 	}
 
+	if (settings.StationCAFile == "") != (settings.StationCRLFile == "") {
+		l.failf(EnvStationCAFile, "must be set together with %s",
+			EnvStationCRLFile)
+	}
+
 	if settings.TLSCertFile != "" {
 		return
 	}
@@ -273,7 +286,8 @@ func (s Settings) TLSEnabled() bool {
 // station sends one. The gateway does not demand it: the core decides, with
 // the security profile of the station, whether the connection may stay. A
 // bundle with a certificate that is not a CA, or with a weak key, is refused
-// (A00.FR.501 to A00.FR.503).
+// (A00.FR.501 to A00.FR.503). StationCRLFile holds the revocation lists of the
+// CAs. The configuration reads it again when it changed.
 //
 // With TLSCertDir, the configuration reads a new or changed certificate at the
 // next handshake for its host name. It logs a certificate that it cannot use
@@ -296,15 +310,11 @@ func (s Settings) TLSConfig(logger *slog.Logger) (*tls.Config, error) {
 func (s Settings) addFiles(
 	config *tls.Config, logger *slog.Logger,
 ) (*tls.Config, error) {
-	var err error
-
 	if s.StationCAFile != "" {
-		config.ClientCAs, err = stationAuthorities(s.StationCAFile)
+		err := s.addStationCAs(config, logger)
 		if err != nil {
 			return nil, err
 		}
-
-		config.ClientAuth = tls.VerifyClientCertIfGiven
 	}
 
 	if s.TLSCertDir != "" {
@@ -317,6 +327,28 @@ func (s Settings) addFiles(
 	}
 
 	return config, nil
+}
+
+// addStationCAs adds the CAs of the station certificates and their revocation
+// lists to config.
+func (s Settings) addStationCAs(
+	config *tls.Config, logger *slog.Logger,
+) error {
+	authorities, err := stationAuthorities(s.StationCAFile)
+	if err != nil {
+		return err
+	}
+
+	revocations, err := newRevocationFile(s.StationCRLFile, logger)
+	if err != nil {
+		return err
+	}
+
+	config.ClientCAs = authorities
+	config.ClientAuth = tls.VerifyClientCertIfGiven
+	config.VerifyConnection = revocations.check
+
+	return nil
 }
 
 // stationAuthorities reads the PEM bundle of the CAs that may sign the

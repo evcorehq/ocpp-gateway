@@ -20,11 +20,16 @@ const (
 	testDir      = "testdata"
 	testQueueURL = "redis://localhost:6379/0"
 	testCertFile = "testdata/cert.pem"
+	testCRLFile  = "testdata/crl.pem"
 	testKeyFile  = "testdata/key.pem"
 )
 
 // keyPairs is how many certificates testCertFile holds.
 const keyPairs = 2
+
+// revocationPair is the error about only one of the station CA files.
+const revocationPair = "OCPP_STATION_CA_FILE: must be set together with " +
+	"OCPP_STATION_CRL_FILE"
 
 // certificateFailed starts the error about the TLS files.
 const certificateFailed = "load gateway certificate"
@@ -55,7 +60,14 @@ func mustParse(t *testing.T, raw string) *url.URL {
 }
 
 // tlsSettings returns settings with only the TLS files set.
+// tlsSettings returns the settings of a TLS listener. A station CA comes with
+// its revocation lists.
 func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
+	revocations := ""
+	if caFile != "" {
+		revocations = testCRLFile
+	}
+
 	return ocppgateway.Settings{
 		QueueURL:             nil,
 		TelemetryEndpoint:    nil,
@@ -66,6 +78,7 @@ func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
 		TLSCertDir:           "",
 		StationDomain:        "",
 		StationCAFile:        caFile,
+		StationCRLFile:       revocations,
 		LogLevel:             slog.LevelInfo,
 	}
 }
@@ -112,6 +125,7 @@ func TestLoadSettings_AllSet(t *testing.T) {
 		ocppgateway.EnvTLSCertDir:           testDir,
 		ocppgateway.EnvStationDomain:        "Example.com",
 		ocppgateway.EnvStationCAFile:        testCertFile,
+		ocppgateway.EnvStationCRLFile:       testCRLFile,
 		ocppgateway.EnvLogLevel:             "DEBUG",
 	}))
 	if err != nil {
@@ -128,6 +142,7 @@ func TestLoadSettings_AllSet(t *testing.T) {
 		TLSCertDir:           testDir,
 		StationDomain:        "example.com",
 		StationCAFile:        testCertFile,
+		StationCRLFile:       testCRLFile,
 		LogLevel:             slog.LevelDebug,
 	}
 
@@ -204,17 +219,6 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 			want: []string{tlsPair},
 		},
 		{
-			name: "station CA without TLS",
-			values: map[string]string{
-				ocppgateway.EnvQueueURL:      testQueueURL,
-				ocppgateway.EnvStationCAFile: testCertFile,
-			},
-			want: []string{
-				"OCPP_STATION_CA_FILE: needs OCPP_TLS_CERT_FILE and " +
-					"OCPP_TLS_KEY_FILE",
-			},
-		},
-		{
 			name: "log level",
 			values: map[string]string{
 				ocppgateway.EnvQueueURL: testQueueURL,
@@ -234,6 +238,43 @@ func TestLoadSettings_InvalidOther(t *testing.T) {
 				ocppgateway.EnvQueueURL,
 				ocppgateway.EnvLogLevel,
 			},
+		},
+	})
+}
+
+func TestLoadSettings_InvalidStationCA(t *testing.T) {
+	t.Parallel()
+
+	checkInvalid(t, []invalidCase{
+		{
+			name: "station CA without TLS",
+			values: map[string]string{
+				ocppgateway.EnvQueueURL:       testQueueURL,
+				ocppgateway.EnvStationCAFile:  testCertFile,
+				ocppgateway.EnvStationCRLFile: testCRLFile,
+			},
+			want: []string{
+				"OCPP_STATION_CA_FILE: needs OCPP_TLS_CERT_FILE and " +
+					"OCPP_TLS_KEY_FILE",
+			},
+		},
+		{
+			name: "station CA without revocation lists",
+			values: map[string]string{
+				ocppgateway.EnvQueueURL:      testQueueURL,
+				ocppgateway.EnvTLSCertFile:   testCertFile,
+				ocppgateway.EnvTLSKeyFile:    testKeyFile,
+				ocppgateway.EnvStationCAFile: testCertFile,
+			},
+			want: []string{revocationPair},
+		},
+		{
+			name: "revocation lists without station CA",
+			values: map[string]string{
+				ocppgateway.EnvQueueURL:       testQueueURL,
+				ocppgateway.EnvStationCRLFile: testCRLFile,
+			},
+			want: []string{revocationPair},
 		},
 	})
 }

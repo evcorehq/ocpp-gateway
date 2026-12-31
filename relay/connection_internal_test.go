@@ -105,3 +105,31 @@ func TestConnection_pushOverTheLimit(t *testing.T) {
 		t.Errorf("the last message is %v, want one Close with 1011", last)
 	}
 }
+
+// A drain does not see a station that connects at the same moment. Its socket
+// must close with 1001, or the drain waits for a station that knows nothing.
+func TestRelay_addWhileItDrains(t *testing.T) {
+	t.Parallel()
+
+	//nolint:exhaustruct_v5 // The defaults are good.
+	target := New(nil, "gateway-1", Options{})
+
+	early := testConnection()
+	target.add(early)
+
+	if early.closeCode != noCode {
+		t.Errorf("close code before the drain = %d", early.closeCode)
+	}
+
+	err := target.Drain(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	late := testConnection()
+	target.add(late)
+
+	if late.closeCode != codeGoingAway {
+		t.Errorf("close code = %d, want %d", late.closeCode, codeGoingAway)
+	}
+}

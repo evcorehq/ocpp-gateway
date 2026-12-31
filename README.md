@@ -77,7 +77,8 @@ SIGINT or SIGTERM.
 | `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
 | `OCPP_TLS_CERT_DIR` | No | Folder with the certificate chain and the key of each further host name: `<host name>.crt` and `<host name>.key`. It needs `OCPP_TLS_CERT_FILE`, which serves every other name |
 | `OCPP_STATION_DOMAIN` | No | Domain whose subdomains are the operators, for example `example.com`. Empty: every station belongs to the operator `default` |
-| `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA. Each certificate must be a CA |
+| `OCPP_STATION_CA_FILE` | No | PEM bundle of the CAs trusted for station client certificates (security profile 3). It may hold more than one CA. Each certificate must be a CA. It needs `OCPP_STATION_CRL_FILE` |
+| `OCPP_STATION_CRL_FILE` | With `OCPP_STATION_CA_FILE` | PEM file with the certificate revocation list (CRL) of each of these CAs, and of each intermediate CA. The gateway refuses a station certificate that its CA revoked, or whose CA has no current list in the file (A00.FR.705) |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info`, `warn` or `error`. Default `info` |
 | `OCPP_TELEMETRY_ENDPOINT` | No | Base URL of an OTLP/HTTP collector, for example `http://localhost:4318`. The gateway sends its traces, metrics and logs there. Empty: nothing is sent |
 
@@ -92,6 +93,15 @@ organizationName (A00.FR.509). The gateway refuses to start with a certificate
 that breaks a rule. A domain-validated certificate, for example from Let's
 Encrypt, has no organizationName. Use an organization-validated one, or
 [make one with a CA of your own](https://github.com/evcorehq/ocpp/blob/main/docs/certificates.md).
+
+A station of security profile 3 connects with a certificate of a CA in
+`OCPP_STATION_CA_FILE`. The CSMS must verify with the CA that the certificate is
+still valid (A00.FR.705). So copy each new revocation list of the CA to
+`OCPP_STATION_CRL_FILE`, before the `nextUpdate` of the last one. The gateway
+reads the file again when it changed, without a restart. It never downloads a
+list. When the list of a CA is too old, or missing, it refuses every new
+connection with a certificate of that CA. A station that is already connected
+stays connected.
 
 Several operators can share one engine (ADR 0040 of `evcorehq/ocpp`). With
 `OCPP_STATION_DOMAIN=example.com`, the stations of the operator with the slug

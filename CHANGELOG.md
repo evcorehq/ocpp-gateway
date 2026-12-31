@@ -16,9 +16,19 @@ with the section names of Conventional Changelog. The project follows
   does not use such a certificate in `OCPP_TLS_CERT_DIR` either: it logs a
   warning, and the stations of that host name get the certificate of
   `OCPP_TLS_CERT_FILE`. Replace these certificates before you upgrade.
+- `OCPP_STATION_CA_FILE` needs the new `OCPP_STATION_CRL_FILE`, with the
+  certificate revocation list of each station CA. The gateway refuses a station
+  certificate that its CA revoked, or whose CA has no current list ("The CSMS
+  SHALL verify the validity of the certificate with the certificate authority
+  server", OCPP 2.0.1 and 2.1, A00.FR.705; OCPP 1.6, A00.FR.704). It reads the
+  file again when it changes.
 
 ### Bug Fixes
 
+- A station that connects at the moment of a shutdown gets the close code 1001,
+  and the shutdown does not wait for it.
+- The answer to a ping of a slow station goes out in the middle of a long
+  message. Before, the connection ended after 5 seconds.
 - A 2.1 station can send many SEND messages while its CALL waits (OCPP-J 2.1,
   section 4.2.4). The relay has no limit for the number of frames that wait any
   more. The limits of 2 MiB and 30 seconds stay, and each frame counts with 512
