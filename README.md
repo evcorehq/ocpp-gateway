@@ -15,11 +15,13 @@ sockets and moves raw OCPP-J text through a queue, unread.
 ## Overview
 
 `ocpp-gateway` is the program that holds the WebSocket connections of the
-charging stations. It always runs apart from the core (`evcorehq/ocpp`), so a
-restart or a deploy of the core does not drop a single station connection.
+charging stations. In a large install it runs apart from the core
+(`evcorehq/ocpp`), so a restart or a deploy of the core does not drop a single
+station connection. In a small install, the core runs the package `server` of
+this module in its own process, without a queue server.
 
 The gateway moves OCPP-J text frames between each station and the core, and
-reads none of them. The two programs talk through a queue, keyed by the
+reads none of them. They talk through a queue, keyed by the
 operator and the station identity. Each message on the queue is one message of
 the gateway contract: Connect, ConnectResult, Frame, FrameHandled, Send, Closed,
 Close and the heartbeat of the node. The queue is the port of
@@ -73,6 +75,7 @@ SIGINT or SIGTERM.
 | `OCPP_QUEUE_URL` | Yes | The queue server: Redis or Valkey, as `redis://`, `rediss://` with TLS, or `unix://` for a Unix socket. The core must use the same one |
 | `OCPP_GATEWAY_ID` | No | Name of this gateway node on the queue. The core sends a station's answers to the node that holds its socket. Default: the host name with the listen address, for example `csms-1:9000`, so a node that restarts in place keeps its id. Two gateways need two ids |
 | `OCPP_STATION_LISTEN_ADDRESS` | No | Where stations connect. Default `:9000` |
+| `OCPP_STATION_TLS_LISTEN_ADDRESS` | No | A second address, for wss only. The stations at `OCPP_STATION_LISTEN_ADDRESS` then speak plain ws. It needs `OCPP_TLS_CERT_FILE`. Empty: there is one address, for ws or for wss |
 | `OCPP_TLS_CERT_FILE` | No | PEM certificate chain of the gateway. With the key, it turns on wss for security profiles 2 and 3. It may hold more than one certificate |
 | `OCPP_TLS_KEY_FILE` | No | PEM private key of each certificate, in any order |
 | `OCPP_TLS_CERT_DIR` | No | Folder with the certificate chain and the key of each further host name: `<host name>.crt` and `<host name>.key`. It needs `OCPP_TLS_CERT_FILE`, which serves every other name |
@@ -113,11 +116,15 @@ new or changed file at the next connection, without a restart. When it cannot
 use a file, it logs a warning and keeps the last good certificate of that host
 name. Without one, the stations get the certificate of `OCPP_TLS_CERT_FILE`.
 
-One gateway serves one port, plain or TLS. For stations on security profile 0
-or 1 next to stations on profile 2, run two gateways on the same queue server.
-When you set `OCPP_GATEWAY_ID`, give each its own: the core takes a second
-gateway with the same id for a restart of the first, and ends its stations. The
-core checks the profile and the password of each station.
+For stations on security profile 0 or 1 next to stations on profile 2 or 3, set
+`OCPP_STATION_TLS_LISTEN_ADDRESS`, for example to `:9443`. One gateway then
+serves ws on one port and wss on the other. The core checks the profile and the
+password of each station. It refuses a station with profile 2 or 3 on the plain
+port, and one with profile 1 on the port with TLS.
+
+Several gateways can share a queue server. When you set `OCPP_GATEWAY_ID`, give
+each its own: the core takes a second gateway with the same id for a restart of
+the first, and ends its stations.
 
 The gateway opens the station listener only after its first heartbeat is on the
 queue, so a station never connects to a node that cannot reach the core. When
@@ -163,6 +170,7 @@ the sampling.
 | --- | --- |
 | [`ocppgateway`](https://pkg.go.dev/github.com/evcorehq/ocppgateway) | The gateway settings |
 | [`relay`](relay) | The station side: serves each socket with `ocppws`, publishes Connect, Frame and Closed, applies ConnectResult, FrameHandled, Send and Close, and drains on stop |
+| [`server`](server) | The station listeners with `relay` behind them, from the start to the stop. For a program that runs the gateway and the core in one process |
 | [`telemetry`](telemetry) | Sets up OpenTelemetry for the gateway and the core: the traces, metrics and logs of a program |
 | [`traceparent`](traceparent) | Carries the trace of a message in the gateway contract (W3C Trace Context) |
 | [`cmd/ocpp-gateway`](cmd/ocpp-gateway) | The gateway program |

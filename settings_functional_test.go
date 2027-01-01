@@ -18,6 +18,7 @@ import (
 
 const (
 	testDir      = "testdata"
+	testListen   = ":9001"
 	testQueueURL = "redis://localhost:6379/0"
 	testCertFile = "testdata/cert.pem"
 	testCRLFile  = "testdata/crl.pem"
@@ -59,7 +60,6 @@ func mustParse(t *testing.T, raw string) *url.URL {
 	return parsed
 }
 
-// tlsSettings returns settings with only the TLS files set.
 // tlsSettings returns the settings of a TLS listener. A station CA comes with
 // its revocation lists.
 func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
@@ -69,17 +69,18 @@ func tlsSettings(certFile, keyFile, caFile string) ocppgateway.Settings {
 	}
 
 	return ocppgateway.Settings{
-		QueueURL:             nil,
-		TelemetryEndpoint:    nil,
-		GatewayID:            "",
-		StationListenAddress: "",
-		TLSCertFile:          certFile,
-		TLSKeyFile:           keyFile,
-		TLSCertDir:           "",
-		StationDomain:        "",
-		StationCAFile:        caFile,
-		StationCRLFile:       revocations,
-		LogLevel:             slog.LevelInfo,
+		QueueURL:                nil,
+		TelemetryEndpoint:       nil,
+		GatewayID:               "",
+		StationListenAddress:    "",
+		StationTLSListenAddress: "",
+		TLSCertFile:             certFile,
+		TLSKeyFile:              keyFile,
+		TLSCertDir:              "",
+		StationDomain:           "",
+		StationCAFile:           caFile,
+		StationCRLFile:          revocations,
+		LogLevel:                slog.LevelInfo,
 	}
 }
 
@@ -116,34 +117,36 @@ func TestLoadSettings_AllSet(t *testing.T) {
 	t.Parallel()
 
 	got, err := ocppgateway.LoadSettings(env(map[string]string{
-		ocppgateway.EnvQueueURL:             " rediss://localhost:6379 ",
-		ocppgateway.EnvTelemetryEndpoint:    "https://otel.example.com:4318",
-		ocppgateway.EnvGatewayID:            " gateway-1 ",
-		ocppgateway.EnvStationListenAddress: ":9443",
-		ocppgateway.EnvTLSCertFile:          testCertFile,
-		ocppgateway.EnvTLSKeyFile:           testKeyFile,
-		ocppgateway.EnvTLSCertDir:           testDir,
-		ocppgateway.EnvStationDomain:        "Example.com",
-		ocppgateway.EnvStationCAFile:        testCertFile,
-		ocppgateway.EnvStationCRLFile:       testCRLFile,
-		ocppgateway.EnvLogLevel:             "DEBUG",
+		ocppgateway.EnvQueueURL:                " rediss://localhost:6379 ",
+		ocppgateway.EnvTelemetryEndpoint:       "https://otel.example.com:4318",
+		ocppgateway.EnvGatewayID:               " gateway-1 ",
+		ocppgateway.EnvStationListenAddress:    testListen,
+		ocppgateway.EnvStationTLSListenAddress: " :9443 ",
+		ocppgateway.EnvTLSCertFile:             testCertFile,
+		ocppgateway.EnvTLSKeyFile:              testKeyFile,
+		ocppgateway.EnvTLSCertDir:              testDir,
+		ocppgateway.EnvStationDomain:           "Example.com",
+		ocppgateway.EnvStationCAFile:           testCertFile,
+		ocppgateway.EnvStationCRLFile:          testCRLFile,
+		ocppgateway.EnvLogLevel:                "DEBUG",
 	}))
 	if err != nil {
 		t.Fatalf("LoadSettings: %v", err)
 	}
 
 	want := ocppgateway.Settings{
-		QueueURL:             mustParse(t, "rediss://localhost:6379"),
-		TelemetryEndpoint:    mustParse(t, "https://otel.example.com:4318"),
-		GatewayID:            "gateway-1",
-		StationListenAddress: ":9443",
-		TLSCertFile:          testCertFile,
-		TLSKeyFile:           testKeyFile,
-		TLSCertDir:           testDir,
-		StationDomain:        "example.com",
-		StationCAFile:        testCertFile,
-		StationCRLFile:       testCRLFile,
-		LogLevel:             slog.LevelDebug,
+		QueueURL:                mustParse(t, "rediss://localhost:6379"),
+		TelemetryEndpoint:       mustParse(t, "https://otel.example.com:4318"),
+		GatewayID:               "gateway-1",
+		StationListenAddress:    testListen,
+		StationTLSListenAddress: ":9443",
+		TLSCertFile:             testCertFile,
+		TLSKeyFile:              testKeyFile,
+		TLSCertDir:              testDir,
+		StationDomain:           "example.com",
+		StationCAFile:           testCertFile,
+		StationCRLFile:          testCRLFile,
+		LogLevel:                slog.LevelDebug,
 	}
 
 	if !reflect.DeepEqual(got, want) {
@@ -152,6 +155,40 @@ func TestLoadSettings_AllSet(t *testing.T) {
 
 	if !got.TLSEnabled() {
 		t.Error("TLSEnabled = false, want true")
+	}
+}
+
+// A program with the queue in its memory reads only the settings of the
+// stations. A queue address that the gateway alone refuses is no problem.
+func TestLoadStationSettings(t *testing.T) {
+	t.Parallel()
+
+	values := map[string]string{
+		ocppgateway.EnvQueueURL:             "memory://",
+		ocppgateway.EnvGatewayID:            "node",
+		ocppgateway.EnvStationListenAddress: testListen,
+		ocppgateway.EnvTLSCertFile:          testCertFile,
+		ocppgateway.EnvTLSKeyFile:           testKeyFile,
+	}
+
+	got, err := ocppgateway.LoadStationSettings(env(values))
+	if err != nil {
+		t.Fatalf("LoadStationSettings: %v", err)
+	}
+
+	want := tlsSettings(testCertFile, testKeyFile, "")
+	want.GatewayID = "node"
+	want.StationListenAddress = testListen
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("LoadStationSettings = %+v, want %+v", got, want)
+	}
+
+	delete(values, ocppgateway.EnvTLSKeyFile)
+
+	_, err = ocppgateway.LoadStationSettings(env(values))
+	if !errors.Is(err, ocppgateway.ErrInvalidSettings) {
+		t.Errorf("error = %v, want ErrInvalidSettings", err)
 	}
 }
 
@@ -283,6 +320,17 @@ func TestLoadSettings_InvalidOperators(t *testing.T) {
 	t.Parallel()
 
 	checkInvalid(t, []invalidCase{
+		{
+			name: "TLS address without TLS",
+			values: map[string]string{
+				ocppgateway.EnvQueueURL:                testQueueURL,
+				ocppgateway.EnvStationTLSListenAddress: ":9443",
+			},
+			want: []string{
+				"OCPP_STATION_TLS_LISTEN_ADDRESS: needs " +
+					"OCPP_TLS_CERT_FILE and OCPP_TLS_KEY_FILE",
+			},
+		},
 		{
 			name: "certificate folder without TLS",
 			values: map[string]string{

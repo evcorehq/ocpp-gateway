@@ -27,14 +27,23 @@ import (
 )
 
 const (
-	// longHeader is more than maxHeaderBytes and the 4 KiB that net/http adds.
-	longHeader   = 2 * maxHeaderBytes
+	// longHeader is more than the 16 KiB of package server and the 4 KiB that
+	// net/http adds.
+	longHeader = 32 << 10
+	// idleLimit is more than the 10 seconds that package server gives a
+	// connection without a request.
+	idleLimit = 20 * time.Second
+	// listeners is the most listeners of one gateway.
+	listeners = 2
+	// oneValue is room for one value.
+	oneValue     = 1
 	testQueueURL = "redis://localhost:6379/0"
 	testCertFile = "../../testdata/cert.pem"
 	testCRLFile  = "../../testdata/crl.pem"
 	testKeyFile  = "../../testdata/key.pem"
 	network      = "tcp"
 	loopback     = "127.0.0.1:0"
+	plainScheme  = "ws://"
 	startTimeout = 5 * time.Second
 	// queueWait is how long TestRun_WaitsForTheQueue checks that no
 	// listener opens.
@@ -89,10 +98,12 @@ func openAway(context.Context, string) (ocppqueue.Queue, error) {
 // The test plays the core.
 type program struct {
 	addr net.Addr
-	stop context.CancelFunc
-	exit <-chan int
-	logs string
-	core *memory.Queue
+	// tlsAddr is the address for wss of its own, if any.
+	tlsAddr net.Addr
+	stop    context.CancelFunc
+	exit    <-chan int
+	logs    string
+	core    *memory.Queue
 }
 
 func env(values map[string]string) func(string) string {
@@ -114,6 +125,11 @@ func logFile(t *testing.T) *os.File {
 	return file
 }
 
+// tell returns the function that sends the address of a listener to ready.
+func tell(ready chan<- net.Addr) func(net.Addr) {
+	return func(address net.Addr) { ready <- address }
+}
+
 func readLogs(t *testing.T, path string) string {
 	t.Helper()
 
@@ -130,19 +146,24 @@ func start(t *testing.T, values map[string]string) program {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	ready := make(chan net.Addr)
+	ready := make(chan net.Addr, listeners)
 	exit := make(chan int)
 	logs := logFile(t)
 	broker := memory.NewBroker()
 	open := memoryQueue(broker)
 
-	go func() { exit <- run(ctx, env(values), logs, ready, open) }()
+	go func() { exit <- run(ctx, env(values), logs, tell(ready), open) }()
 
 	select {
 	case addr := <-ready:
+		var tlsAddr net.Addr
+		if values[ocppgateway.EnvStationTLSListenAddress] != "" {
+			tlsAddr = <-ready
+		}
+
 		return program{
-			addr: addr, stop: cancel, exit: exit, logs: logs.Name(),
-			core: broker.Open(),
+			addr: addr, tlsAddr: tlsAddr, stop: cancel, exit: exit,
+			logs: logs.Name(), core: broker.Open(),
 		}
 	case code := <-exit:
 		cancel()
@@ -154,7 +175,8 @@ func start(t *testing.T, values map[string]string) program {
 	}
 
 	return program{
-		addr: nil, stop: cancel, exit: exit, logs: logs.Name(), core: nil,
+		addr: nil, tlsAddr: nil, stop: cancel, exit: exit,
+		logs: logs.Name(), core: nil,
 	}
 }
 
@@ -256,7 +278,7 @@ func (g program) connectStation(
 ) (*websocket.Conn, *gateway.GatewayMessage) {
 	t.Helper()
 
-	done := make(chan dialed, resultBuffer)
+	done := make(chan dialed, oneValue)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
@@ -340,7 +362,7 @@ func TestRun_PlainListener(t *testing.T) {
 	})
 
 	conn, connect := running.connectStation(t, http.DefaultClient,
-		"ws://"+running.addr.String()+stationPath)
+		plainScheme+running.addr.String()+stationPath)
 	running.stopAndDrain(t, conn, connect)
 }
 
@@ -373,7 +395,7 @@ func TestRun_Telemetry(t *testing.T) {
 		ocppgateway.EnvTelemetryEndpoint:    collector.URL,
 	})
 	conn, connect := running.connectStation(t, http.DefaultClient,
-		"ws://"+running.addr.String()+stationPath)
+		plainScheme+running.addr.String()+stationPath)
 	running.stopAndDrain(t, conn, connect)
 
 	mutex.Lock()
@@ -409,6 +431,41 @@ func TestRun_TLSListener(t *testing.T) {
 	conn, connect := running.connectStation(t, tlsClient(t),
 		"wss://"+running.addr.String()+stationPath)
 	running.stopAndDrain(t, conn, connect)
+}
+
+// One gateway serves ws and wss at two addresses. The core learns which one a
+// station used, and so refuses a station with security profile 2 or 3 on the
+// plain one (OCPP 2.0.1 Part 2, A00.FR.306 and A00.FR.409).
+func TestRun_BothListeners(t *testing.T) {
+	t.Parallel()
+
+	running := start(t, map[string]string{
+		ocppgateway.EnvQueueURL:                testQueueURL,
+		ocppgateway.EnvStationListenAddress:    loopback,
+		ocppgateway.EnvStationTLSListenAddress: loopback,
+		ocppgateway.EnvGatewayID:               testGatewayID,
+		ocppgateway.EnvTLSCertFile:             testCertFile,
+		ocppgateway.EnvTLSKeyFile:              testKeyFile,
+	})
+
+	_, plain := running.connectStation(t, http.DefaultClient,
+		plainScheme+running.addr.String()+"/CP001")
+	if plain.GetConnect().GetTls() {
+		t.Error("the core learns that a ws connection has TLS")
+	}
+
+	conn, secure := running.connectStation(t, tlsClient(t),
+		"wss://"+running.tlsAddr.String()+"/CP002")
+	if !secure.GetConnect().GetTls() {
+		t.Error("the core learns that a wss connection has no TLS")
+	}
+
+	running.stopAndCheck(t)
+
+	_, _, err := conn.Read(t.Context())
+	if websocket.CloseStatus(err) != codeGoingAway {
+		t.Errorf("station read after stop: %v, want close 1001", err)
+	}
 }
 
 // The listener speaks TLS 1.2 with the four suites that every station side
@@ -487,7 +544,7 @@ func TestRun_ClosesAnIdleConnection(t *testing.T) {
 
 	defer func() { _ = conn.Close() }()
 
-	err = conn.SetDeadline(time.Now().Add(idleTimeout + readHeaderTimeout))
+	err = conn.SetDeadline(time.Now().Add(idleLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +606,7 @@ func TestRun_WaitsForTheQueue(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	ready := make(chan net.Addr, resultBuffer)
+	ready := make(chan net.Addr, oneValue)
 	exit := make(chan int)
 	logs := logFile(t)
 	values := map[string]string{
@@ -559,7 +616,7 @@ func TestRun_WaitsForTheQueue(t *testing.T) {
 	}
 
 	go func() {
-		exit <- run(ctx, env(values), logs, ready,
+		exit <- run(ctx, env(values), logs, tell(ready),
 			openAway)
 	}()
 
@@ -669,6 +726,19 @@ func failCases(missing string) []failCase {
 			code: exitFailure,
 			log:  "listen for stations",
 		},
+		{
+			name: "TLS listen address invalid",
+			values: map[string]string{
+				ocppgateway.EnvQueueURL:                testQueueURL,
+				ocppgateway.EnvStationListenAddress:    loopback,
+				ocppgateway.EnvStationTLSListenAddress: "127.0.0.1:-1",
+				ocppgateway.EnvTLSCertFile:             testCertFile,
+				ocppgateway.EnvTLSKeyFile:              testKeyFile,
+			},
+			open: memoryQueue(memory.NewBroker()),
+			code: exitFailure,
+			log:  "listen for stations",
+		},
 	}
 }
 
@@ -697,136 +767,5 @@ func checkFailure(t *testing.T, code, wantCode int, logs, wantLog string) {
 
 	if !strings.Contains(logs, wantLog) {
 		t.Errorf("logs %q do not contain %q", logs, wantLog)
-	}
-}
-
-// errFake is the error that fakeServer returns.
-var errFake = errors.New("fake failure")
-
-// fakeServer is a stationServer whose Serve and Shutdown results the test
-// sets.
-type fakeServer struct {
-	serveErr    error
-	shutdownErr error
-	stopped     chan struct{}
-}
-
-// Serve returns serveErr at once, or after Shutdown when stopped is set.
-func (f *fakeServer) Serve(net.Listener) error {
-	if f.stopped != nil {
-		<-f.stopped
-	}
-
-	return f.serveErr
-}
-
-// Shutdown ends Serve and returns shutdownErr.
-func (f *fakeServer) Shutdown(context.Context) error {
-	if f.stopped != nil && f.shutdownErr == nil {
-		close(f.stopped)
-	}
-
-	return f.shutdownErr
-}
-
-// fakeDrainer is a drainer that returns err.
-type fakeDrainer struct {
-	err error
-}
-
-func (f fakeDrainer) Drain(context.Context) error { return f.err }
-
-func TestRunServer_Errors(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name   string
-		server *fakeServer
-		drain  error
-		want   string
-	}{
-		{
-			name: "serve fails before stop",
-			server: &fakeServer{
-				serveErr: errFake, shutdownErr: nil, stopped: nil,
-			},
-			drain: nil,
-			want:  "serve stations: fake failure",
-		},
-		{
-			name: "shutdown fails",
-			server: &fakeServer{
-				serveErr:    nil,
-				shutdownErr: errFake,
-				stopped:     make(chan struct{}),
-			},
-			drain: nil,
-			want:  "stop station listener: fake failure",
-		},
-		{
-			name: "drain fails",
-			server: &fakeServer{
-				serveErr:    nil,
-				shutdownErr: nil,
-				stopped:     make(chan struct{}),
-			},
-			drain: errFake,
-			want:  "drain stations: fake failure",
-		},
-		{
-			name: "serve ends with another error on stop",
-			server: &fakeServer{
-				serveErr:    errFake,
-				shutdownErr: nil,
-				stopped:     make(chan struct{}),
-			},
-			drain: nil,
-			want:  "serve stations: fake failure",
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			err := runServerStopped(t, test.server, test.drain)
-			if err == nil || err.Error() != test.want {
-				t.Errorf("runServer = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
-// runServerStopped runs runServer on server with a context that is already
-// cancelled, so a server that does not fail at once is stopped.
-func runServerStopped(t *testing.T, server *fakeServer, drain error) error {
-	t.Helper()
-
-	var listenConfig net.ListenConfig
-
-	listener, err := listenConfig.Listen(t.Context(), network, loopback)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	ctx, cancel := context.WithCancel(t.Context())
-	if server.stopped != nil {
-		cancel()
-		t.Cleanup(func() { releaseServe(server.stopped) })
-	}
-
-	defer cancel()
-
-	return runServer(ctx, server, fakeDrainer{err: drain}, listener, nil)
-}
-
-// releaseServe ends a fake Serve that a failed Shutdown left blocked.
-func releaseServe(stopped chan struct{}) {
-	select {
-	case <-stopped:
-	default:
-		close(stopped)
 	}
 }
