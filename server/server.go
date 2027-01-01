@@ -78,6 +78,7 @@ type Options struct {
 type stationServer interface {
 	Serve(listener net.Listener) error
 	Shutdown(ctx context.Context) error
+	Close() error
 }
 
 // drainer is the part of *relay.Relay that the stop uses.
@@ -93,6 +94,10 @@ type drainer interface {
 // It returns an error when it cannot use a certificate or open a listener, when
 // a listener fails, or when the stop takes too long. The caller closes queue
 // after Serve has returned.
+//
+// When the queue is away for the whole stop, the goroutines that report the
+// end of a connection still try after Serve has returned. They end with the
+// program.
 func Serve(
 	ctx context.Context,
 	queue ocppqueue.Queue,
@@ -108,6 +113,12 @@ func Serve(
 	tlsConfig, err := settings.TLSConfig(logger)
 	if err != nil {
 		return fmt.Errorf("station TLS: %w", err)
+	}
+
+	if settings.StationTLSListenAddress != "" && tlsConfig == nil {
+		return fmt.Errorf("%w: %s needs a certificate and its key",
+			ocppgateway.ErrInvalidSettings,
+			ocppgateway.EnvStationTLSListenAddress)
 	}
 
 	stations := relay.New(queue, settings.GatewayID, relay.Options{
@@ -304,7 +315,9 @@ func shutdown(
 
 	err := server.Shutdown(ctx)
 	if err != nil {
-		errs = append(errs, fmt.Errorf("stop station listener: %w", err))
+		// A request that never ends keeps its connection until Close.
+		errs = append(errs,
+			fmt.Errorf("stop station listener: %w", err), server.Close())
 	}
 
 	err = <-drained

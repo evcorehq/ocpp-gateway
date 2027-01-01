@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 
 	"github.com/evcorehq/ocppgateway"
 	"github.com/evcorehq/ocppgateway/server"
@@ -17,7 +16,9 @@ import (
 // A program with the gateway and the core in one process gives both the same
 // broker. This one has no core, so it only asks the gateway for a page.
 func ExampleServe() {
-	settings, err := ocppgateway.LoadStationSettings(os.Getenv)
+	settings, err := ocppgateway.LoadStationSettings(func(string) string {
+		return "" // the default of each setting; a program passes os.Getenv
+	})
 	if err != nil {
 		fmt.Println(err)
 

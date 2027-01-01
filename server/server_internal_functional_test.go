@@ -7,6 +7,9 @@ import (
 	"errors"
 	"net"
 	"testing"
+
+	"github.com/evcorehq/ocppgateway"
+	"github.com/evcorehq/ocppqueue/memory"
 )
 
 const (
@@ -23,6 +26,8 @@ type fakeServer struct {
 	serveErr    error
 	shutdownErr error
 	stopped     chan struct{}
+	// closed says whether Close ran.
+	closed bool
 }
 
 // Serve returns serveErr at once, or after Shutdown when stopped is set.
@@ -41,6 +46,23 @@ func (f *fakeServer) Shutdown(context.Context) error {
 	}
 
 	return f.shutdownErr
+}
+
+// Close keeps that it ran.
+func (f *fakeServer) Close() error {
+	f.closed = true
+
+	return nil
+}
+
+// wantClosed checks that only a failed Shutdown closes the server: what it
+// leaves open must not outlive Serve.
+func (f *fakeServer) wantClosed(t *testing.T) {
+	t.Helper()
+
+	if want := f.shutdownErr != nil; f.closed != want {
+		t.Errorf("closed = %t, want %t", f.closed, want)
+	}
 }
 
 // fakeDrainer is a drainer that returns err.
@@ -63,6 +85,7 @@ func TestRunServer_Errors(t *testing.T) {
 			name: "serve fails before stop",
 			server: &fakeServer{
 				serveErr: errFake, shutdownErr: nil, stopped: nil,
+				closed: false,
 			},
 			drain: nil,
 			want:  "serve stations: fake failure",
@@ -73,6 +96,7 @@ func TestRunServer_Errors(t *testing.T) {
 				serveErr:    nil,
 				shutdownErr: errFake,
 				stopped:     make(chan struct{}),
+				closed:      false,
 			},
 			drain: nil,
 			want:  "stop station listener: fake failure",
@@ -83,6 +107,7 @@ func TestRunServer_Errors(t *testing.T) {
 				serveErr:    nil,
 				shutdownErr: nil,
 				stopped:     make(chan struct{}),
+				closed:      false,
 			},
 			drain: errFake,
 			want:  "drain stations: fake failure",
@@ -93,6 +118,7 @@ func TestRunServer_Errors(t *testing.T) {
 				serveErr:    errFake,
 				shutdownErr: nil,
 				stopped:     make(chan struct{}),
+				closed:      false,
 			},
 			drain: nil,
 			want:  "serve stations: fake failure",
@@ -107,6 +133,8 @@ func TestRunServer_Errors(t *testing.T) {
 			if err == nil || err.Error() != test.want {
 				t.Errorf("runServer = %v, want %q", err, test.want)
 			}
+
+			test.server.wantClosed(t)
 		})
 	}
 }
@@ -143,5 +171,22 @@ func releaseServe(stopped chan struct{}) {
 	case <-stopped:
 	default:
 		close(stopped)
+	}
+}
+
+// The address for wss never takes plain connections, also for settings that no
+// loader has checked.
+func TestServe_TLSAddressWithoutCertificate(t *testing.T) {
+	t.Parallel()
+
+	settings := new(ocppgateway.Settings)
+	settings.StationListenAddress = loopback
+	settings.StationTLSListenAddress = loopback
+
+	options := new(Options)
+
+	err := Serve(t.Context(), memory.NewBroker().Open(), *settings, *options)
+	if !errors.Is(err, ocppgateway.ErrInvalidSettings) {
+		t.Errorf("Serve = %v, want ErrInvalidSettings", err)
 	}
 }
