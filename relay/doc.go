@@ -57,9 +57,9 @@
 //     bytes more than its size. The number of frames has no limit of its own,
 //     because a 2.1 station can send SEND messages while its CALL waits.
 //
-// Once the socket is closed, frames that wait for 30 seconds are dropped. Closed
-// waits until the queue is back, because nothing else tells the core that the
-// station is offline. When the queue did not take the Connect either, the core
+// Once the socket is closed, frames that wait for 30 seconds are dropped.
+// Closed waits until the queue is back, because nothing else tells the core
+// that the station is offline. When the queue did not take the Connect either, the core
 // needs no Closed.
 //
 // Each Frame has a number, and the core ends it with FrameHandled. So the relay
