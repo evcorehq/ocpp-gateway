@@ -65,6 +65,16 @@ func (f *fakeServer) wantClosed(t *testing.T) {
 	}
 }
 
+// runningServer returns a server that runs until Shutdown.
+func runningServer(serveErr, shutdownErr error) *fakeServer {
+	return &fakeServer{
+		serveErr:    serveErr,
+		shutdownErr: shutdownErr,
+		stopped:     make(chan struct{}),
+		closed:      false,
+	}
+}
+
 // fakeDrainer is a drainer that returns err.
 type fakeDrainer struct {
 	err error
@@ -91,37 +101,22 @@ func TestRunServer_Errors(t *testing.T) {
 			want:  "serve stations: fake failure",
 		},
 		{
-			name: "shutdown fails",
-			server: &fakeServer{
-				serveErr:    nil,
-				shutdownErr: errFake,
-				stopped:     make(chan struct{}),
-				closed:      false,
-			},
-			drain: nil,
-			want:  "stop station listener: fake failure",
+			name:   "shutdown fails",
+			server: runningServer(nil, errFake),
+			drain:  nil,
+			want:   "stop station listener: fake failure",
 		},
 		{
-			name: "drain fails",
-			server: &fakeServer{
-				serveErr:    nil,
-				shutdownErr: nil,
-				stopped:     make(chan struct{}),
-				closed:      false,
-			},
-			drain: errFake,
-			want:  "drain stations: fake failure",
+			name:   "drain fails",
+			server: runningServer(nil, nil),
+			drain:  errFake,
+			want:   "drain stations: fake failure",
 		},
 		{
-			name: "serve ends with another error on stop",
-			server: &fakeServer{
-				serveErr:    errFake,
-				shutdownErr: nil,
-				stopped:     make(chan struct{}),
-				closed:      false,
-			},
-			drain: nil,
-			want:  "serve stations: fake failure",
+			name:   "serve ends with another error on stop",
+			server: runningServer(errFake, nil),
+			drain:  nil,
+			want:   "serve stations: fake failure",
 		},
 	}
 
