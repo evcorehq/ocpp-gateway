@@ -66,10 +66,14 @@ func TestRecovery_closedOfUnsentConnectEnds(t *testing.T) {
 	time.Sleep(outage)
 	link.end.down.Store(false)
 
-	// The next message is the Connect of the next try.
+	// The next messages are those of the next try, which the core leaves
+	// without an answer. A Closed of the first one would come before its end.
 	link.dial(stationPath, nil, ocpp16)
 
-	if got := link.fromGateway(t); got.GetConnect() == nil {
-		t.Errorf("got %v, want a Connect", got)
+	connect := link.fromGateway(t)
+	if connect.GetConnect() == nil {
+		t.Fatalf("got %v, want a Connect", connect)
 	}
+
+	wantReason(t, link.fromGateway(t), connect, "connect timed out")
 }
