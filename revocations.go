@@ -1,6 +1,7 @@
 package ocppgateway
 
 import (
+	"bytes"
 	"crypto/tls"
 	"fmt"
 	"log/slog"
@@ -21,9 +22,10 @@ const noCertificates = 0
 // It looks at the file at each handshake with a station certificate, so a new
 // list needs no restart.
 type revocationFile struct {
+	fault  error
 	logger *slog.Logger
 	path   string
-	state  fileState
+	text   []byte
 	lists  ocppsecurity.RevocationLists
 	mu     sync.Mutex
 }
@@ -32,13 +34,11 @@ type revocationFile struct {
 func newRevocationFile(
 	path string, logger *slog.Logger,
 ) (*revocationFile, error) {
-	var (
-		none  ocppsecurity.RevocationLists
-		state fileState
-	)
+	var none ocppsecurity.RevocationLists
 
 	file := &revocationFile{
-		logger: logger, path: path, state: state, lists: none, mu: sync.Mutex{},
+		fault: nil, logger: logger, path: path, text: nil, lists: none,
+		mu: sync.Mutex{},
 	}
 
 	return file, file.update()
@@ -75,32 +75,30 @@ func (f *revocationFile) current() ocppsecurity.RevocationLists {
 	return f.lists
 }
 
-// update reads the file if it changed.
+// update reads the file, and parses it when its text changed. It returns the
+// fault of a text that is not usable again, without parsing it again.
 func (f *revocationFile) update() error {
 	const failed = "read station revocation lists: %w"
-
-	state, err := stateOf(f.path)
-	if err != nil {
-		return fmt.Errorf(failed, err)
-	}
-
-	var missing fileState
-
-	if state == f.state && state != missing {
-		return nil
-	}
 
 	text, err := os.ReadFile(f.path)
 	if err != nil {
 		return fmt.Errorf(failed, err)
 	}
 
-	lists, err := ocppsecurity.StationRevocations(text)
-	if err != nil {
-		return fmt.Errorf(failed, err)
+	if f.text != nil && bytes.Equal(text, f.text) {
+		return f.fault
 	}
 
-	f.state, f.lists = state, lists
+	f.text, f.fault = text, nil
+
+	lists, err := ocppsecurity.StationRevocations(text)
+	if err != nil {
+		f.fault = fmt.Errorf(failed, err)
+
+		return f.fault
+	}
+
+	f.lists = lists
 
 	return nil
 }

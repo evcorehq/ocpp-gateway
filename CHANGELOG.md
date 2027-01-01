@@ -8,6 +8,22 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- The gateway no longer keeps the frames of a station in memory after they are
+  in the queue. Before, a burst of small frames and then large ones could keep
+  far more than the 2 MiB for each station.
+  ([#49](https://github.com/evcorehq/ocppgateway/pull/49))
+- The gateway sees a new station revocation list that has the size and the
+  modification time of the old one.
+  ([#49](https://github.com/evcorehq/ocppgateway/pull/49))
+- A station revocation list that is not usable is parsed once, not at each
+  handshake.
+  ([#49](https://github.com/evcorehq/ocppgateway/pull/49))
+- `Settings.TLSConfig` accepts a nil logger. Before, an unusable revocation
+  list or certificate then refused every station.
+  ([#49](https://github.com/evcorehq/ocppgateway/pull/49))
+
 ### Documentation
 
 - The testing guide names PostgreSQL 16, the oldest version that EVCore supports,
