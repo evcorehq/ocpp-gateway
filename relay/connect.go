@@ -68,6 +68,8 @@ func (r *Relay) accept(
 		return "", r.giveUp(ctx, conn, reasonConnectFailed)
 	}
 
+	conn.announced()
+
 	return r.await(ctx, held, conn)
 }
 

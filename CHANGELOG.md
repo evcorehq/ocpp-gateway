@@ -19,6 +19,15 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A station that loses its connection while the queue is away for more than 30
+  seconds is offline once the queue is back. Before, the core could show it as
+  connected until it connected again.
+  ([#52](https://github.com/evcorehq/ocppgateway/issues/52))
+- A gateway built from this repository has the fixes of ocppsecurity and ocppws:
+  two revocation lists with the same number and the same date both count, and a
+  connection closes cleanly during a ping and a shutdown. An error of the queue no
+  longer shows its password.
+  ([#51](https://github.com/evcorehq/ocppgateway/issues/51))
 - The gateway no longer keeps the frames of a station in memory after they are
   in the queue. Before, a burst of small frames and then large ones could keep
   far more than the 2 MiB for each station.

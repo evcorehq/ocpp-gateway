@@ -57,6 +57,15 @@
 //     bytes more than its size. The number of frames has no limit of its own,
 //     because a 2.1 station can send SEND messages while its CALL waits.
 //
+// Once the socket is closed, frames that wait for 30 seconds are dropped.
+// Closed waits until the queue is back, because nothing else tells the core
+// that the station is offline. When the queue did not take the Connect either,
+// the core needs no Closed.
+// One case is left: the queue takes the Connect, but its answer to the gateway
+// gets lost in the same outage. Then the core can show the station as connected
+// until it connects again. Keeping every such Closed would need memory without
+// a limit, because each station tries again and again during an outage.
+//
 // Each Frame has a number, and the core ends it with FrameHandled. So the relay
 // counts these frames without a question to the queue.
 //
