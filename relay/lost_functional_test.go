@@ -1,0 +1,75 @@
+//go:build !unit && !integration
+
+package relay_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/evcorehq/ocppgateway/relay"
+)
+
+// outage is longer than the age limit of the tests.
+const outage = 3 * shortAge
+
+// withShortAge shortens only the age limit.
+func withShortAge(target *relay.Relay) {
+	relay.Shorten(target, shortAge, longAge, manyFrames)
+}
+
+// The core never closes the session of a socket that is gone while the queue is
+// away: the node beats again with the same boot id. So its Closed waits for the
+// queue, longer than the frames before it.
+func TestRecovery_closedOutlivesTheQueue(t *testing.T) {
+	t.Parallel()
+
+	link := newHarness(t, withShortAge)
+	conn, connect := link.open(t)
+
+	link.end.down.Store(true)
+	writeText(t, conn, stationFrame)
+	wantCloseStatus(t, conn, websocket.StatusInternalError)
+	time.Sleep(outage)
+	link.end.down.Store(false)
+
+	wantClosed(t, link.fromGateway(t), connect,
+		uint32(websocket.StatusInternalError))
+}
+
+// The core has the Connect, so it can open a session although the gateway
+// refuses the upgrade.
+func TestRecovery_closedOfRefusedConnectOutlivesTheQueue(t *testing.T) {
+	t.Parallel()
+
+	link := newHarness(t, withShortAge)
+	dialed := link.dial(stationPath, nil, ocpp16)
+	connect := link.fromGateway(t)
+
+	link.end.down.Store(true)
+	<-dialed
+	time.Sleep(outage)
+	link.end.down.Store(false)
+
+	wantReason(t, link.fromGateway(t), connect, "connect timed out")
+}
+
+// A station that tries again during a long outage leaves nothing behind: the
+// queue did not take its Connect, so the core needs no Closed.
+func TestRecovery_closedOfUnsentConnectEnds(t *testing.T) {
+	t.Parallel()
+
+	link := newHarness(t, withShortAge)
+
+	link.end.down.Store(true)
+	<-link.dial(stationPath, nil, ocpp16)
+	time.Sleep(outage)
+	link.end.down.Store(false)
+
+	// The next message is the Connect of the next try.
+	link.dial(stationPath, nil, ocpp16)
+
+	if got := link.fromGateway(t); got.GetConnect() == nil {
+		t.Errorf("got %v, want a Connect", got)
+	}
+}
