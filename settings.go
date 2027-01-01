@@ -291,10 +291,15 @@ func (s Settings) TLSEnabled() bool {
 //
 // With TLSCertDir, the configuration reads a new or changed certificate at the
 // next handshake for its host name. It logs a certificate that it cannot use
-// on logger, and uses the last good one, or the one of TLSCertFile.
+// on logger, and uses the last good one, or the one of TLSCertFile. A nil
+// logger logs nothing.
 func (s Settings) TLSConfig(logger *slog.Logger) (*tls.Config, error) {
 	if !s.TLSEnabled() {
 		return nil, nil //nolint:nilnil // No config and no error: TLS is off.
+	}
+
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
 	}
 
 	config, err := serverConfig(s.TLSCertFile, s.TLSKeyFile)

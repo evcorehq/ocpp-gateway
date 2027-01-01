@@ -238,6 +238,11 @@ func (c *connection) published() bool {
 	defer c.mu.Unlock()
 
 	done := c.held[first]
+
+	// The array behind held lives on. It must not keep the message.
+	var released pending
+
+	c.held[first] = released
 	c.held = c.held[afterFirst:]
 
 	return done.final

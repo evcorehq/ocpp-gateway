@@ -199,3 +199,23 @@ func waitGoingAway(ctx context.Context, t *testing.T, conn *connection) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// The queue has a published message, so the connection no longer holds its
+// frame. Otherwise frames that do not count toward the limits of ADR 0030
+// would stay in memory.
+func TestConnection_published_releasesTheMessage(t *testing.T) {
+	t.Parallel()
+
+	conn := testConnection()
+	hold(
+		t.Context(), conn, conn.envelope(),
+		trace.SpanFromContext(t.Context()), false,
+	)
+
+	held := conn.held
+	conn.published()
+
+	if held[first].msg != nil {
+		t.Error("the connection still holds the published message")
+	}
+}

@@ -27,6 +27,8 @@ const (
 	crlType       = "X509 CRL"
 	noNanoseconds = 0
 	cannotUse     = "cannot use the station revocation lists"
+	notRefused    = "a revoked certificate: %v, want a refusal"
+	validRefused  = "a valid certificate: %v"
 )
 
 // stationCA issues station certificates and revocation lists, and holds the
@@ -36,6 +38,7 @@ type stationCA struct {
 	key         *ecdsa.PrivateKey
 	config      *tls.Config
 	logs        *bytes.Buffer
+	caFile      string
 	crlFile     string
 	writes      int
 }
@@ -51,6 +54,7 @@ func newStationCA(t *testing.T) *stationCA {
 	folder := t.TempDir()
 	authority := &stationCA{
 		certificate: nil, key: key, config: nil, logs: &bytes.Buffer{},
+		caFile:  filepath.Join(folder, "ca.pem"),
 		crlFile: filepath.Join(folder, "crl.pem"), writes: noWrites,
 	}
 
@@ -66,10 +70,9 @@ func newStationCA(t *testing.T) *stationCA {
 	}
 	authority.certificate = authority.issue(t, template, template, key)
 
-	caFile := filepath.Join(folder, "ca.pem")
-
 	err = os.WriteFile(
-		caFile, pemOf("CERTIFICATE", authority.certificate.Raw), ownerOnly,
+		authority.caFile, pemOf("CERTIFICATE", authority.certificate.Raw),
+		ownerOnly,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +80,7 @@ func newStationCA(t *testing.T) *stationCA {
 
 	authority.publish(t, authority.list(t, time.Hour))
 
-	settings := tlsSettings(testCertFile, testKeyFile, caFile)
+	settings := tlsSettings(testCertFile, testKeyFile, authority.caFile)
 	settings.StationCRLFile = authority.crlFile
 
 	authority.config, err = settings.TLSConfig(
@@ -238,14 +241,14 @@ func TestRevocations_RefuseARevokedCertificate(t *testing.T) {
 
 	err := authority.connect(t, station)
 	if err != nil {
-		t.Fatalf("a valid certificate: %v", err)
+		t.Fatalf(validRefused, err)
 	}
 
 	authority.publish(t, authority.list(t, time.Hour, stationSerial))
 
 	err = authority.connect(t, station)
 	if !refused(err) {
-		t.Errorf("a revoked certificate: %v, want a refusal", err)
+		t.Errorf(notRefused, err)
 	}
 
 	authority.publish(t, authority.list(t, time.Hour, otherSerial))
@@ -276,7 +279,7 @@ func TestRevocations_ManyStations(t *testing.T) {
 
 			err := authority.connect(t, station)
 			if !refused(err) {
-				t.Errorf("a revoked certificate: %v, want a refusal", err)
+				t.Errorf(notRefused, err)
 			}
 		})
 	}
@@ -319,6 +322,7 @@ func TestRevocations_KeepTheLastLists(t *testing.T) {
 		{name: "a bad file", change: func() {
 			authority.publish(t, []byte("half a list"))
 		}},
+		{name: "the same bad file", change: func() {}},
 		{name: "no file", change: func() {
 			err := os.Remove(authority.crlFile)
 			if err != nil {
@@ -334,11 +338,64 @@ func TestRevocations_KeepTheLastLists(t *testing.T) {
 		}
 	}
 
-	const failures = 2
+	const failures = 3
 
 	if got := strings.Count(authority.logs.String(), cannotUse); got !=
 		failures {
 		t.Errorf("%d warnings, want %d: %s", got, failures, authority.logs)
+	}
+}
+
+// The size and the modification time do not tell that a file is the same: some
+// tools write every file with one fixed time.
+func TestRevocations_SameSizeAndTime(t *testing.T) {
+	t.Parallel()
+
+	authority := newStationCA(t)
+	station := authority.station(t)
+	valid := authority.list(t, time.Hour, otherSerial)
+	revoked := authority.list(t, time.Hour, stationSerial)
+
+	// The length of an ECDSA signature changes from one to the next.
+	for len(revoked) != len(valid) {
+		revoked = authority.list(t, time.Hour, stationSerial)
+	}
+
+	authority.publish(t, valid)
+
+	err := authority.connect(t, station)
+	if err != nil {
+		t.Fatalf(validRefused, err)
+	}
+
+	authority.writes--
+	authority.publish(t, revoked)
+
+	err = authority.connect(t, station)
+	if !refused(err) {
+		t.Errorf(notRefused, err)
+	}
+}
+
+// Without a logger, a file that is not usable still keeps the last lists.
+func TestRevocations_NoLogger(t *testing.T) {
+	t.Parallel()
+
+	authority := newStationCA(t)
+	settings := tlsSettings(testCertFile, testKeyFile, authority.caFile)
+	settings.StationCRLFile = authority.crlFile
+
+	config, err := settings.TLSConfig(nil)
+	if err != nil {
+		t.Fatalf("TLSConfig: %v", err)
+	}
+
+	authority.config = config
+	authority.publish(t, []byte("half a list"))
+
+	err = authority.connect(t, authority.station(t))
+	if err != nil {
+		t.Errorf(validRefused, err)
 	}
 }
 
