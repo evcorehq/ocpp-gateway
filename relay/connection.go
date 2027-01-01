@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,6 +32,9 @@ const (
 	first      = 0
 	afterFirst = 1
 )
+
+// closedOnly is the number of messages that wait behind the last frame.
+const closedOnly = 1
 
 // outgoing is one Send or Close of the core that waits for the socket. Its
 // span ends when the message leaves the outbox.
@@ -74,6 +78,9 @@ type connection struct {
 	mu           sync.Mutex
 	full         bool
 	final        bool
+	// known is true once the queue took the Connect, so that the core can open
+	// a session for the connection.
+	known bool
 }
 
 // newConnection returns a connection of the station of operator with
@@ -103,6 +110,7 @@ func newConnection(
 		mu:           sync.Mutex{},
 		full:         false,
 		final:        false,
+		known:        false,
 	}
 }
 
@@ -115,6 +123,14 @@ func (c *connection) name() string {
 // key returns the queue key of the station.
 func (c *connection) key() string {
 	return gateway.StationKey(c.operator, c.station)
+}
+
+// announced records that the queue took the Connect.
+func (c *connection) announced() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.known = true
 }
 
 // agree records the subprotocol the core agreed to for conn.
@@ -248,15 +264,27 @@ func (c *connection) published() bool {
 	return done.final
 }
 
-// abandon ends the spans of the messages that never reach the queue.
-func (c *connection) abandon() {
+// abandon drops the messages that wait for the queue, and ends their spans. It
+// keeps Closed when the core can have a session for the connection: nothing
+// else ends that session. It reports whether Closed is left.
+func (c *connection) abandon() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for _, lost := range c.held {
-		fail(lost.span, "queue unavailable")
-		lost.span.End()
+	lost := c.held
+	if c.known {
+		lost = lost[:len(lost)-closedOnly]
 	}
+
+	for index := range lost {
+		fail(lost[index].span, "queue unavailable")
+		lost[index].span.End()
+	}
+
+	// A new array, so that the old one does not keep the frames.
+	c.held = slices.Clone(c.held[len(lost):])
+
+	return c.known
 }
 
 // ending reports whether Closed waits for the queue: the socket is gone.

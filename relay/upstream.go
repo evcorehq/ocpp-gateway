@@ -102,9 +102,14 @@ func hold(
 
 // publish puts the messages of conn on the queue, in order, until it has
 // published Closed. While the queue fails it tries again; the messages wait
-// in memory (ADR 0030 section 2). Once the socket is closed and its oldest
-// message is older than limits.age, it gives up: the core has closed the
-// node's sessions by then.
+// in memory (ADR 0030 section 2).
+//
+// Once the socket is closed and its oldest message is older than limits.age,
+// it drops the frames. Closed waits on when the core can have a session for
+// conn. The core cannot find out by itself: it checks no node while the queue
+// is away, and then this node beats again with the same boot id. A Connect that
+// the queue did not take leaves nothing, so the stations that try again during
+// an outage do not pile up.
 func (r *Relay) publish(ctx context.Context, conn *connection) {
 	for r.publishNext(ctx, conn) {
 	}
@@ -130,9 +135,9 @@ func (r *Relay) publishNext(ctx context.Context, conn *connection) bool {
 	))
 
 	if conn.ending() && time.Since(next.at) >= r.limits.age {
-		conn.abandon()
-
-		return false
+		if !conn.abandon() {
+			return false
+		}
 	}
 
 	time.Sleep(r.limits.retry)
