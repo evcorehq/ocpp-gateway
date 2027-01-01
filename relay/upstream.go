@@ -109,7 +109,8 @@ func hold(
 // conn. The core cannot find out by itself: it checks no node while the queue
 // is away, and then this node beats again with the same boot id. A Connect that
 // the queue did not take leaves nothing, so the stations that try again during
-// an outage do not pile up.
+// an outage do not pile up. A queue that the program closed takes nothing more,
+// so then it drops Closed too.
 func (r *Relay) publish(ctx context.Context, conn *connection) {
 	for r.publishNext(ctx, conn) {
 	}
@@ -134,15 +135,29 @@ func (r *Relay) publishNext(ctx context.Context, conn *connection) bool {
 		conn.name(), conn.id, err,
 	))
 
-	if conn.ending() && time.Since(next.at) >= r.limits.age {
-		if !conn.abandon() {
-			return false
-		}
+	if conn.ending() && !r.goesOn(conn, next, err) {
+		return false
 	}
 
 	time.Sleep(r.limits.retry)
 
 	return true
+}
+
+// goesOn reports whether a message of conn, whose socket is gone, still waits
+// for the queue after err. It drops the messages that do not: the frames at the
+// age limit, and every message when the program closed the queue.
+func (r *Relay) goesOn(conn *connection, next pending, err error) bool {
+	switch {
+	case errors.Is(err, ocppqueue.ErrClosed):
+		conn.drop(none)
+
+		return false
+	case time.Since(next.at) >= r.limits.age:
+		return conn.abandon()
+	default:
+		return true
+	}
 }
 
 // watch checks the age limit of conn every limits.watchEvery until done

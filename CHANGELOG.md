@@ -19,6 +19,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- `Relay.Drain` returns when the program closed the queue first. Before, each
+  connection tried to publish its end once each second, without end.
+  ([#55](https://github.com/evcorehq/ocppgateway/issues/55))
 - A station that loses its connection while the queue is away for more than 30
   seconds is offline once the queue is back. Before, the core could show it as
   connected until it connected again.

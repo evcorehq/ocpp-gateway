@@ -3,6 +3,7 @@
 package relay_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -52,6 +53,29 @@ func TestRecovery_closedOfRefusedConnectOutlivesTheQueue(t *testing.T) {
 	link.end.down.Store(false)
 
 	wantReason(t, link.fromGateway(t), connect, "connect timed out")
+}
+
+// A queue that its owner closed takes nothing more, so Drain does not wait for
+// the Closed of a station.
+func TestRecovery_drainEndsWithAClosedQueue(t *testing.T) {
+	t.Parallel()
+
+	link := newHarness(t, nil)
+	conn, _ := link.open(t)
+	conn.CloseRead(t.Context()) // It answers the close of the gateway.
+
+	err := link.end.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), quick)
+	defer cancel()
+
+	err = link.relay.Drain(ctx)
+	if err != nil {
+		t.Errorf("got %v, want nil", err)
+	}
 }
 
 // A station that tries again during a long outage leaves nothing behind: the

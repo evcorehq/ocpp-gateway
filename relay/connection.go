@@ -269,13 +269,25 @@ func (c *connection) published() bool {
 // else ends that session. It reports whether Closed is left.
 func (c *connection) abandon() bool {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	known := c.known
+	c.mu.Unlock()
 
-	lost := c.held
-	if c.known {
-		lost = lost[:len(lost)-closedOnly]
+	if known {
+		c.drop(closedOnly)
+	} else {
+		c.drop(none)
 	}
 
+	return known
+}
+
+// drop drops the messages that wait for the queue, but not the last ones, whose
+// number is kept. It ends the spans of those that it drops.
+func (c *connection) drop(kept int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	lost := c.held[:len(c.held)-kept]
 	for index := range lost {
 		fail(lost[index].span, "queue unavailable")
 		lost[index].span.End()
@@ -283,8 +295,6 @@ func (c *connection) abandon() bool {
 
 	// A new array, so that the old one does not keep the frames.
 	c.held = slices.Clone(c.held[len(lost):])
-
-	return c.known
 }
 
 // ending reports whether Closed waits for the queue: the socket is gone.
