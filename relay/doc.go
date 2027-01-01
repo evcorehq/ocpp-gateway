@@ -61,6 +61,10 @@
 // Closed waits until the queue is back, because nothing else tells the core
 // that the station is offline. When the queue did not take the Connect either,
 // the core needs no Closed.
+// One case is left: the queue takes the Connect, but its answer to the gateway
+// gets lost in the same outage. Then the core can show the station as connected
+// until it connects again. Keeping every such Closed would need memory without
+// a limit, because each station tries again and again during an outage.
 //
 // Each Frame has a number, and the core ends it with FrameHandled. So the relay
 // counts these frames without a question to the queue.
