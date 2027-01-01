@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The testing guide names PostgreSQL 16, the oldest version that EVCore supports,
+  in place of 19.
+
 ## [v0.4.1] - 2027-01-01
 
 ### Bug Fixes
