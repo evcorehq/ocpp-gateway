@@ -17,17 +17,18 @@ import (
 
 // Environment variable names of the gateway settings.
 const (
-	EnvGatewayID            = "OCPP_GATEWAY_ID"
-	EnvQueueURL             = "OCPP_QUEUE_URL"
-	EnvStationListenAddress = "OCPP_STATION_LISTEN_ADDRESS"
-	EnvTLSCertFile          = "OCPP_TLS_CERT_FILE"
-	EnvTLSKeyFile           = "OCPP_TLS_KEY_FILE"
-	EnvTLSCertDir           = "OCPP_TLS_CERT_DIR"
-	EnvStationDomain        = "OCPP_STATION_DOMAIN"
-	EnvStationCAFile        = "OCPP_STATION_CA_FILE"
-	EnvStationCRLFile       = "OCPP_STATION_CRL_FILE"
-	EnvLogLevel             = "OCPP_LOG_LEVEL"
-	EnvTelemetryEndpoint    = "OCPP_TELEMETRY_ENDPOINT"
+	EnvGatewayID               = "OCPP_GATEWAY_ID"
+	EnvQueueURL                = "OCPP_QUEUE_URL"
+	EnvStationListenAddress    = "OCPP_STATION_LISTEN_ADDRESS"
+	EnvStationTLSListenAddress = "OCPP_STATION_TLS_LISTEN_ADDRESS"
+	EnvTLSCertFile             = "OCPP_TLS_CERT_FILE"
+	EnvTLSKeyFile              = "OCPP_TLS_KEY_FILE"
+	EnvTLSCertDir              = "OCPP_TLS_CERT_DIR"
+	EnvStationDomain           = "OCPP_STATION_DOMAIN"
+	EnvStationCAFile           = "OCPP_STATION_CA_FILE"
+	EnvStationCRLFile          = "OCPP_STATION_CRL_FILE"
+	EnvLogLevel                = "OCPP_LOG_LEVEL"
+	EnvTelemetryEndpoint       = "OCPP_TELEMETRY_ENDPOINT"
 )
 
 // defaultStationListenAddress is the station listener address when
@@ -64,8 +65,16 @@ type Settings struct {
 	// sockets.
 	GatewayID string
 
-	// StationListenAddress is the TCP address where stations connect.
+	// StationListenAddress is the TCP address where stations connect. With
+	// TLSCertFile they speak wss there, unless StationTLSListenAddress is
+	// set.
 	StationListenAddress string
+
+	// StationTLSListenAddress is a second TCP address, for wss only. The
+	// stations at StationListenAddress then speak plain ws, so stations with
+	// security profile 1 stay next to those with profile 2 or 3. Empty means
+	// that there is only one address. It needs TLSCertFile and TLSKeyFile.
+	StationTLSListenAddress string
 
 	// TLSCertFile and TLSKeyFile name the PEM certificate chain and private
 	// key of the gateway. Both set turns on wss, for security profiles 2
@@ -117,34 +126,58 @@ type loader struct {
 func LoadSettings(getenv func(string) string) (Settings, error) {
 	load := &loader{getenv: getenv, hostname: os.Hostname, errs: nil}
 
-	settings := Settings{
-		QueueURL: load.url(EnvQueueURL, "redis", "rediss",
-			"unix"),
-		TelemetryEndpoint:    load.url(EnvTelemetryEndpoint, "http", "https"),
-		GatewayID:            "",
-		StationListenAddress: load.value(EnvStationListenAddress),
-		TLSCertFile:          load.value(EnvTLSCertFile),
-		TLSKeyFile:           load.value(EnvTLSKeyFile),
-		TLSCertDir:           load.value(EnvTLSCertDir),
-		StationDomain:        load.stationDomain(),
-		StationCAFile:        load.value(EnvStationCAFile),
-		StationCRLFile:       load.value(EnvStationCRLFile),
-		LogLevel:             load.logLevel(),
-	}
-
+	queue := load.url(EnvQueueURL, "redis", "rediss", "unix")
 	if load.value(EnvQueueURL) == "" {
 		load.failf(EnvQueueURL, "is required")
+	}
+
+	collector := load.url(EnvTelemetryEndpoint, "http", "https")
+	level := load.logLevel()
+
+	settings := load.stations()
+	settings.QueueURL = queue
+	settings.TelemetryEndpoint = collector
+	settings.LogLevel = level
+
+	return settings, errors.Join(load.errs...)
+}
+
+// LoadStationSettings is [LoadSettings] for a program that runs the gateway
+// next to the core, on a queue in memory. It reads no setting of the queue
+// server, the log or the telemetry, and leaves their fields empty.
+func LoadStationSettings(getenv func(string) string) (Settings, error) {
+	load := &loader{getenv: getenv, hostname: os.Hostname, errs: nil}
+	settings := load.stations()
+
+	return settings, errors.Join(load.errs...)
+}
+
+// stations reads the settings of the node and its station listeners.
+func (l *loader) stations() Settings {
+	settings := Settings{
+		QueueURL:                nil,
+		TelemetryEndpoint:       nil,
+		GatewayID:               "",
+		StationListenAddress:    l.value(EnvStationListenAddress),
+		StationTLSListenAddress: l.value(EnvStationTLSListenAddress),
+		TLSCertFile:             l.value(EnvTLSCertFile),
+		TLSKeyFile:              l.value(EnvTLSKeyFile),
+		TLSCertDir:              l.value(EnvTLSCertDir),
+		StationDomain:           l.stationDomain(),
+		StationCAFile:           l.value(EnvStationCAFile),
+		StationCRLFile:          l.value(EnvStationCRLFile),
+		LogLevel:                slog.LevelInfo,
 	}
 
 	if settings.StationListenAddress == "" {
 		settings.StationListenAddress = defaultStationListenAddress
 	}
 
-	settings.GatewayID = load.gatewayID(settings.StationListenAddress)
+	settings.GatewayID = l.gatewayID(settings.StationListenAddress)
 
-	load.checkTLS(settings)
+	l.checkTLS(settings)
 
-	return settings, errors.Join(load.errs...)
+	return settings
 }
 
 // value returns the trimmed value of the environment variable name.
@@ -264,6 +297,11 @@ func (l *loader) checkTLS(settings Settings) {
 
 	if settings.StationCAFile != "" {
 		l.failf(EnvStationCAFile, needs, EnvTLSCertFile, EnvTLSKeyFile)
+	}
+
+	if settings.StationTLSListenAddress != "" {
+		l.failf(EnvStationTLSListenAddress, needs, EnvTLSCertFile,
+			EnvTLSKeyFile)
 	}
 
 	if settings.TLSCertDir != "" {

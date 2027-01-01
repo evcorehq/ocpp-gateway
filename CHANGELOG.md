@@ -8,6 +8,15 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- The package `server` runs the gateway inside another program, with the new
+  `LoadStationSettings`. The core uses it to join both in one program (ADR 0049
+  of `evcorehq/ocpp`).
+- `OCPP_STATION_TLS_LISTEN_ADDRESS` opens a second port for wss, next to the one
+  for ws. So stations on security profile 1 and on profile 2 or 3 need only one
+  gateway.
+
 ### Bug Fixes
 
 - The gateway no longer keeps the frames of a station in memory after they are

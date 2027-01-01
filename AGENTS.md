@@ -11,9 +11,11 @@ sockets and moves raw OCPP-J text through a queue, unread.
 
 What belongs here:
 
-- The program `cmd/ocpp-gateway`: it reads the gateway settings, serves the
-  station listener and composes the pieces below. It holds no logic of its
-  own beyond that.
+- The program `cmd/ocpp-gateway`: it reads the gateway settings, opens the queue
+  and runs the package `server`. It holds no logic of its own beyond that.
+- Package `server`: the station listeners, with `relay` behind them. The core
+  runs it in its own process in a small install (ADR 0049 of `evcorehq/ocpp`), so
+  it knows the queue port only, and no driver.
 - The root package `ocppgateway`: the gateway settings.
 - Package `relay`: the station side of the gateway contract. It serves the
   sockets through ocppws and moves frames to and from the queue, unread.

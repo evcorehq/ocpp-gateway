@@ -44,7 +44,11 @@ func TestRun_StopsWhileTheQueueHangs(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	ready, exit := make(chan net.Addr, one), make(chan int, one)
 
-	go func() { exit <- run(ctx, getenv, io.Discard, ready, driver.Open) }()
+	listening := func(address net.Addr) { ready <- address }
+
+	go func() {
+		exit <- run(ctx, getenv, io.Discard, listening, driver.Open)
+	}()
 
 	listener := <-ready
 
