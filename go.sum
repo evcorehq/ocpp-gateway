@@ -44,8 +44,8 @@ github.com/evcorehq/ocppqueue v0.1.4-0.20270101214837-4dab6415047b h1:/JsKeUfLQ1
 github.com/evcorehq/ocppqueue v0.1.4-0.20270101214837-4dab6415047b/go.mod h1:VomaQbqAhsMm/Ke1VYvqrZz3f82RKCElN3epwKbqwr4=
 github.com/evcorehq/ocppsecurity v0.3.1-0.20270101132544-2b9d7a95b290 h1:umHHbNVNnbLzM8/lBSf8KWRPlpsX+ZwT0joZoLG3syI=
 github.com/evcorehq/ocppsecurity v0.3.1-0.20270101132544-2b9d7a95b290/go.mod h1:vDHeRpxtd9GnXCh5Gwg6jg/h3lEjjpABclztB3JcPLg=
-github.com/evcorehq/ocppws v0.3.3-0.20270101132541-0145fcc1c98b h1:gxMDjnFq4hoUvM1tdcyS0PRthJnxr0UtiIluFyC5520=
-github.com/evcorehq/ocppws v0.3.3-0.20270101132541-0145fcc1c98b/go.mod h1:bo9Oyq1RUvAlnHwtsfGfb6GR5dDHHzuy4Wk4JZjCW40=
+github.com/evcorehq/ocppws v0.3.3-0.20270102063229-c4d8ed6bd773 h1:iSnkCkYleyBzUyTY0VaYfcucNlDMFYg08KSX0y02Puc=
+github.com/evcorehq/ocppws v0.3.3-0.20270102063229-c4d8ed6bd773/go.mod h1:bo9Oyq1RUvAlnHwtsfGfb6GR5dDHHzuy4Wk4JZjCW40=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=

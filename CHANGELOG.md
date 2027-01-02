@@ -19,6 +19,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The gateway declines an offer of WebSocket compression that RFC 7692 forbids:
+  with a parameter twice, or with a window that is not 8 to 15. It also declines
+  `server_max_window_bits`. A station without another offer stays connected, and
+  its messages are not compressed.
+  ([ocppws#37](https://github.com/evcorehq/ocppws/issues/37))
 - `Relay.Drain` returns when the program closed the queue first. Before, each
   connection tried to publish its end once each second, without end.
   ([#55](https://github.com/evcorehq/ocppgateway/issues/55))

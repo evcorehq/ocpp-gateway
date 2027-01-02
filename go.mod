@@ -7,7 +7,7 @@ require (
 	github.com/evcorehq/ocppapi v0.10.2
 	github.com/evcorehq/ocppqueue v0.1.4-0.20270101214837-4dab6415047b
 	github.com/evcorehq/ocppsecurity v0.3.1-0.20270101132544-2b9d7a95b290
-	github.com/evcorehq/ocppws v0.3.3-0.20270101132541-0145fcc1c98b
+	github.com/evcorehq/ocppws v0.3.3-0.20270102063229-c4d8ed6bd773
 	github.com/testcontainers/testcontainers-go v0.45.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/contrib/instrumentation/runtime v0.73.0
